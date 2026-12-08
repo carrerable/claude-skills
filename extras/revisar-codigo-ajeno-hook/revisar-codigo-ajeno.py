@@ -157,11 +157,6 @@ def es_propio(url, gh=False):
     return segmentos[0].lower() in DUENOS
 
 
-# Opciones de git clone / gh repo clone que llevan un valor aparte, y las que se bloquean siempre
-OPC_VALOR = {"-b", "--branch", "--depth", "-o", "--origin", "--template", "--reference",
-             "--separate-git-dir", "-j", "--jobs", "--filter"}
-OPC_BLOQUEADAS = {"-c", "--config", "--config-env", "-u", "--upload-pack"}
-
 
 def dividir_segmentos(cmd):
     """Parte el comando en ; & | y saltos de línea que estén fuera de comillas."""
@@ -183,53 +178,131 @@ def dividir_segmentos(cmd):
     return segs
 
 
-def analizar_clon(toks):
-    """None si el segmento no clona; si clona, (repo_o_None, es_gh, error_o_None)."""
-    n = len(toks)
-    for i in range(n):
-        base = os.path.basename(sin_comillas(toks[i]).replace("\\", "/")).lower()
-        gh = False
-        if base in ("git", "git.exe"):
-            j = i + 1
-            while j < n:
-                t = sin_comillas(toks[j])
-                if t.lower() == "clone":
-                    break
-                if t in ("--no-pager", "-P"):
-                    j += 1
-                elif t == "-C":
-                    j += 2
-                elif t == "-c" or t.lower().startswith(("--config", "--exec-path")):
-                    return (None, False, "opción de configuración antes de clone")
-                else:
-                    j = n
-            if j >= n:
-                continue
-        elif base in ("gh", "gh.exe"):
-            if i + 2 < n and sin_comillas(toks[i + 1]).lower() == "repo" and sin_comillas(toks[i + 2]).lower() == "clone":
-                j, gh = i + 2, True
+# Lista blanca cerrada de opciones del clonado (comparación exacta del nombre completo: sin abreviaturas).
+FLAGS_OK = {"--single-branch", "--no-single-branch", "--no-tags", "-q", "--quiet", "--progress", "--sparse"}
+FILTROS_OK = {"blob:none", "tree:0"}
+RAMA_OK = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
+
+
+def tokenizar(seg):
+    """Tokens del segmento sin comillas, acentos graves ni ^ (también dentro de un token: g""it -> git).
+    None si quedan comillas sin cerrar. Las barras invertidas no se tocan (son rutas de Windows)."""
+    toks, actual, comilla, hay = [], [], None, False
+    for ch in seg:
+        if comilla:
+            if ch == comilla:
+                comilla = None
             else:
-                continue
-        else:
+                actual.append(ch)
+        elif ch in "\"'":
+            comilla, hay = ch, True
+        elif ch in "`^":
             continue
-        k, repo = j + 1, None
-        while k < n:
-            t = sin_comillas(toks[k])
-            if t == "--":
-                if k + 1 < n:
-                    return (None, gh, "argumentos extra tras --")
+        elif ch.isspace():
+            if actual or hay:
+                toks.append("".join(actual))
+                actual, hay = [], False
+        else:
+            actual.append(ch)
+    if comilla:
+        return None
+    if actual or hay:
+        toks.append("".join(actual))
+    return toks
+
+
+def contar_palabra_clone(cmd):
+    """Cuántas veces aparece la palabra suelta «clone» en todo el comando, ya sin comillas ni escapes."""
+    t = re.sub(r"[\"'`^\\]", "", cmd.lower())
+    return sum(1 for w in re.split(r"[\s;&|()<>{}]+", t) if w == "clone")
+
+
+def revisar_args_git(args):
+    """Aplica la lista blanca a los argumentos de git tras la palabra de clonado. Devuelve (posicionales, error)."""
+    pos, i = [], 0
+    while i < len(args):
+        t = args[i]
+        if not t.startswith("-"):
+            pos.append(t)
+            i += 1
+            continue
+        nombre, igual, val = t.partition("=")
+        if nombre in FLAGS_OK and not igual:
+            i += 1
+        elif nombre == "--depth":
+            if not igual:
+                i += 1
+                val = args[i] if i < len(args) else ""
+            if not re.fullmatch(r"[0-9]+", val):
+                return None, "--depth sin un número entero"
+            i += 1
+        elif nombre in ("-b", "--branch"):
+            if igual and nombre == "-b":
+                return None, "opción no permitida: " + t
+            if not igual:
+                i += 1
+                val = args[i] if i < len(args) else ""
+            if not RAMA_OK.fullmatch(val):
+                return None, "rama con valor no permitido"
+            i += 1
+        elif nombre == "--filter" and igual and val in FILTROS_OK:
+            i += 1
+        else:
+            return None, "opción no permitida: " + t
+    return pos, None
+
+
+def analizar_clon(toks):
+    """None si el segmento no es un clonado reconocible; si lo es, (repo_o_None, es_gh, error_o_None)."""
+    i = 0
+    while i < len(toks) and (toks[i].lower() in ("sudo", "env") or re.match(r"^[A-Za-z_]\w*=", toks[i])):
+        i += 1
+    if i >= len(toks):
+        return None
+    prog = os.path.basename(toks[i].replace("\\", "/")).lower()
+    if prog.endswith(".exe"):
+        prog = prog[:-4]
+    resto = toks[i + 1:]
+    if prog == "git":
+        j = 0
+        while True:
+            if j >= len(resto):
+                return None
+            t = resto[j]
+            if t.lower() == "clone":
                 break
-            if t.startswith("-"):
-                nombre = t.split("=")[0].lower()
-                if nombre in OPC_BLOQUEADAS:
-                    return (None, gh, f"opción no permitida: {nombre}")
-                if nombre in OPC_VALOR and "=" not in t:
-                    k += 1
-            elif repo is None:
-                repo = t
-            k += 1
-        return (repo, gh, None)
-    return None
+            if t == "-C":
+                if j + 1 >= len(resto) or resto[j + 1].startswith("-"):
+                    return (None, False, "-C sin una carpeta válida")
+                j += 2
+            elif t.startswith("-"):
+                return (None, False, "opción global de git no permitida antes de clone: " + t)
+            else:
+                return None
+        pos, error = revisar_args_git(resto[j + 1:])
+        gh = False
+    elif prog == "gh":
+        if len(resto) < 2 or resto[0].lower() != "repo" or resto[1].lower() != "clone":
+            return None
+        args, gh = resto[2:], True
+        if "--" in args:
+            k = args.index("--")
+            antes, despues = args[:k], args[k + 1:]
+        else:
+            antes, despues = args, []
+        if any(a.startswith("-") for a in antes):
+            return (None, gh, "opción de gh no permitida")
+        pos = antes
+        extra, error = revisar_args_git(despues)
+        if error is None and extra:
+            error = "argumentos que no son opciones tras --"
+    else:
+        return None
+    if error:
+        return (None, gh, error)
+    if not 1 <= len(pos) <= 2:
+        return (None, gh, "debe llevar el repo y, como mucho, una carpeta destino")
+    return (pos[0], gh, None)
 
 
 EJECUTA = re.compile(
@@ -245,7 +318,6 @@ EJECUTA = re.compile(
     r"|\.[\\/][\w.-]+\.(ps1|bat|cmd|exe|sh|js|py)\b",
     re.I,
 )
-CLON = re.compile(r"\bgit(?:\.exe)?(?:\s+-{1,2}[\w-]+(?:=\S+)?(?:\s+[^\s-]\S*)?)*\s+clone\b|\bgh\s+repo\s+clone\b", re.I)
 # Archivos que no se ejecutan: abrirlos o procesarlos (p. ej. redimensionar una foto) no es riesgo
 INOFENSIVOS = re.compile(r"\.(jpe?g|png|gif|webp|bmp|svg|ico|pdf|docx?|xlsx?|pptx?|csv|txt|md|mp[34]|m4a|wav|mov|mkv|webm|json|log)$", re.I)
 
@@ -341,25 +413,26 @@ def main():
         bloquear("uso de revisar-proyecto, abrir-sandbox o MpCmdRun fuera de la forma exacta permitida (ruta fija de la skill y opciones de la lista)")
     cwd = datos.get("cwd") or ""
 
-    if CLON.search(cmd):
+    n_clone = contar_palabra_clone(cmd)
+    if n_clone:
         if re.search(r"`|\$\(", cmd):
-            bloquear("clonar un repo dentro de una sustitución de comandos: " + cmd[:120])
-        encontrados = 0
+            bloquear("clonar un repo dentro de una sustitución de comandos o con acentos graves: " + cmd[:120])
+        clasificados = 0
         for seg in dividir_segmentos(cmd):
-            toks = dividir_tokens(seg)
+            toks = tokenizar(seg)
             if toks is None:
                 bloquear("comillas sin cerrar en un comando de clonado: " + cmd[:120])
             r = analizar_clon(toks)
             if r is None:
                 continue
-            encontrados += 1
+            clasificados += 1
             repo, gh, error = r
             if error:
                 bloquear(f"clonado con {error}: {cmd[:120]}")
-            if not repo or not es_propio(repo, gh):
-                bloquear(f"clonar un repo de un dueño no confiable (confiables: {', '.join(DUENOS) or 'ninguno'}): {repo or cmd[:120]}")
-        if encontrados != len(CLON.findall(cmd)):
-            bloquear("no se pudo analizar con seguridad el comando de clonado: " + cmd[:120])
+            if not es_propio(repo, gh):
+                bloquear(f"clonar un repo de un dueño no confiable (confiables: {', '.join(DUENOS) or 'ninguno'}): {repo}")
+        if clasificados != n_clone:
+            bloquear("no se pudo analizar con seguridad el comando de clonado (solo se aceptan git y gh directos): " + cmd[:120])
 
     if not EJECUTA.search(cmd):
         return
