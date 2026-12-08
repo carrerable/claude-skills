@@ -21,7 +21,7 @@ python -c "import PIL, faster_whisper"
 
 - Si falta `ffmpeg` o `ffprobe`: instálalos y añádelos al `PATH` (Windows: `winget install ffmpeg`; macOS: `brew install ffmpeg`; Linux: `sudo apt install ffmpeg`).
 - Si falla el `import`: `pip install -r requirements.txt`, con el `requirements.txt` que viene junto a esta skill.
-- La primera vez que se transcribe, Whisper descarga su modelo. El modelo `small` ocupa varios cientos de MB, y `medium` bastante más; necesita conexión una sola vez.
+- La primera vez que se transcribe, Whisper descarga su modelo. El modelo `small` (244 millones de parámetros) descarga unos 490 MB y `medium` (769 millones), unos 1,5 GB; necesita conexión una sola vez.
 
 ## 1. Procesar
 

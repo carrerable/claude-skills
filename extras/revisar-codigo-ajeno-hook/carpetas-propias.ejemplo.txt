@@ -1,0 +1,5 @@
+# Carpetas confiables: aquí el hook deja instalar y correr código. Una ruta por línea (incluye sus subcarpetas).
+# Copia este archivo como carpetas-propias.txt junto al hook y escribe las carpetas de tus proyectos propios.
+# revisar-proyecto.ps1 agrega solo las carpetas de cuarentena que salen VERDE.
+# Todo lo demás dentro de tu carpeta de usuario (Descargas, cuarentena, carpetas nuevas del Escritorio) se trata como ajeno.
+C:\Users\TU_USUARIO\proyectos

@@ -16,7 +16,7 @@ Procesa videos y audios locales: saca fotogramas por cambio de escena en hojas d
    - macOS: `brew install ffmpeg`
    - Linux: `sudo apt install ffmpeg`
 
-La primera transcripción descarga el modelo Whisper `small` (varios cientos de MB); después funciona sin conexión.
+La primera transcripción descarga el modelo Whisper `small` (244 millones de parámetros, unos 490 MB); después funciona sin conexión. El modelo `medium` (769 millones) pesa unos 1,5 GB.
 
 ## Usar
 
