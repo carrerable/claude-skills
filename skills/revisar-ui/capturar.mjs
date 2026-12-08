@@ -55,11 +55,15 @@ const MIME = {
 function servirCarpeta(raiz) {
   const servidor = http.createServer((req, res) => {
     try {
-      let rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      // Se usa la ruta cruda (sin que URL la normalice) para detectar intentos de salir de la raíz.
+      let rel = decodeURIComponent(req.url.split('?')[0].split('#')[0]);
       let ruta = path.normalize(path.join(raiz, rel));
-      if (!ruta.startsWith(path.normalize(raiz))) { res.writeHead(403); return res.end('403'); }
+      const fuera = (r, base) => { const relativa = path.relative(base, r); return relativa.startsWith('..') || path.isAbsolute(relativa); };
+      if (fuera(ruta, raiz)) { res.writeHead(403); return res.end('403'); }
       if (fs.existsSync(ruta) && fs.statSync(ruta).isDirectory()) ruta = path.join(ruta, 'index.html');
       if (!fs.existsSync(ruta)) { res.writeHead(404); return res.end('404'); }
+      // Enlaces simbólicos: la ruta real tampoco puede salir de la raíz real.
+      if (fuera(fs.realpathSync(ruta), fs.realpathSync(raiz))) { res.writeHead(403); return res.end('403'); }
       res.writeHead(200, { 'Content-Type': MIME[path.extname(ruta).toLowerCase()] || 'application/octet-stream' });
       fs.createReadStream(ruta).pipe(res);
     } catch { res.writeHead(500); res.end('500'); }

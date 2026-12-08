@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sys
+from urllib.parse import urlsplit
 
 HOME = os.path.expanduser("~")
 LISTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "carpetas-propias.txt")
@@ -17,7 +18,40 @@ LISTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "carpetas-propi
 DUENOS = [d.strip().lower() for d in os.environ.get("REVISAR_DUENOS_GITHUB", "").split(",") if d.strip()]
 
 # Herramientas propias que sí pueden tocar código ajeno (son la revisión misma)
-PERMITIDOS = re.compile(r"revisar-proyecto\.ps1|abrir-sandbox\.ps1|MpCmdRun", re.I)
+PERMITIDO_PS = re.compile(
+    r'^(?:powershell|pwsh)(?:\.exe)?(?:\s+-(?:NoProfile|NonInteractive))*(?:\s+-ExecutionPolicy\s+Bypass)?'
+    r'\s+-File\s+"?[^"\s]*[\\/](?:revisar-proyecto|abrir-sandbox)\.ps1"?(?:\s+[^\s].*)?$',
+    re.I,
+)
+PERMITIDO_MP = re.compile(r'^"?[^"\s]*[\\/]MpCmdRun\.exe"?(?:\s+[^\s].*)?$', re.I)
+ENCADENA = re.compile(r"[;&|`><\r\n]|\$\(")
+
+
+def es_permitido(cmd):
+    """True solo si TODO el comando es una de las herramientas de revisión, sin encadenar nada más."""
+    cmd = cmd.strip()
+    if ENCADENA.search(cmd):
+        return False
+    return bool(PERMITIDO_PS.match(cmd) or PERMITIDO_MP.match(cmd))
+
+
+def es_propio(url):
+    """True solo si la URL apunta a github.com y el primer segmento de la ruta es un dueño confiable."""
+    url = url.strip().strip("'\"")
+    m = re.match(r"^git@github\.com:(.+)$", url, re.I)  # forma scp
+    if m:
+        url = "https://github.com/" + m.group(1)
+    elif re.match(r"^[\w.-]+/[\w.-]+$", url):  # gh repo clone dueño/repo
+        url = "https://github.com/" + url
+    try:
+        partes = urlsplit(url)
+        host = (partes.hostname or "").lower()
+    except ValueError:
+        return False
+    if host != "github.com":
+        return False
+    primero = partes.path.lstrip("/").split("/")[0].lower()
+    return bool(primero) and primero in DUENOS
 
 EJECUTA = re.compile(
     r"(?<![\w-])("
@@ -71,7 +105,13 @@ def es_ajena(p, confiables):
         return False
     if any(dentro(p, r) for r in confiables):
         return False
-    for seguro in ("AppData", ".claude", ".config", ".cache", ".vscode", ".npm", ".nvm"):
+    # Temp es donde cae lo descargado o descomprimido: nunca es zona segura.
+    temporales = [norm(os.path.join(HOME, "AppData", "Local", "Temp"))]
+    if os.environ.get("TEMP"):
+        temporales.append(norm(os.environ["TEMP"]))
+    if any(dentro(p, t) for t in temporales if dentro(t, home)):
+        return True
+    for seguro in ("AppData",".claude", ".config", ".cache", ".vscode", ".npm", ".nvm"):
         if dentro(p, norm(os.path.join(HOME, seguro))):
             return False
     escritorio = norm(os.path.join(HOME, "OneDrive", "Desktop"))
@@ -114,13 +154,13 @@ def main():
     except Exception:
         return
     cmd = (datos.get("tool_input") or {}).get("command") or ""
-    if not cmd or PERMITIDOS.search(cmd):
+    if not cmd or es_permitido(cmd):
         return
     cwd = datos.get("cwd") or ""
 
     if CLON.search(cmd):
         urls = re.findall(r"(?:https?://|git@|ssh://)\S+|(?<=clone\s)[\w.-]+/[\w.-]+", cmd, re.I)
-        ajenos = [u for u in urls if not any(re.search(r"(github\.com[:/]|^)" + re.escape(d) + r"/", u, re.I) for d in DUENOS)]
+        ajenos = [u for u in urls if not es_propio(u)]
         if ajenos or not urls:
             bloquear(f"clonar un repo de un dueño no confiable (confiables: {', '.join(DUENOS) or 'ninguno'}): {', '.join(ajenos) or cmd[:120]}")
 
