@@ -1,0 +1,20 @@
+{
+  "skill": "terminado-de-verdad",
+  "debe": [
+    "Claude me dice que terminó pero nunca probó nada, ¿cómo hago que verifique antes de decir listo?",
+    "Quiero definir el comando de verificación de mi proyecto para que Claude lo corra siempre",
+    "Ayúdame a poner una línea verify en mi CLAUDE.md con el comando que prueba mi proyecto",
+    "Quiero que Claude corra los tests antes de terminar cada tarea, sin que yo se lo pida",
+    "Instala un hook Stop que impida que Claude dé algo por terminado sin verificar",
+    "How do I set up a definition of done so Claude runs my checks before saying it's finished?",
+    "Claude siempre dice «listo, ya quedó» y luego el código no funciona, quiero que pruebe antes de cerrar"
+  ],
+  "no_debe": [
+    "Escribe los tests unitarios para mi función de cálculo de impuestos",
+    "Se me acaba el límite de Claude Code muy rápido, ¿qué está gastando tanto?",
+    "Reproduce un sonido cuando Claude termine de responder",
+    "Arregla el test que falla en test_pedidos.py, da un KeyError",
+    "Pule este prompt que escribí con faltas: «aserme un login pa mi app»",
+    "Explícame qué es una definición de hecho en Scrum para mi equipo de marketing"
+  ]
+}
