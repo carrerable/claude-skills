@@ -175,6 +175,25 @@ def plugins_habilitados(home, proyecto):
     return [c for c, v in estado.items() if v]
 
 
+def carpetas_plugin(raiz, tipo):
+    """raiz/tipo más las rutas que plugin.json declare en `tipo` (sin salir de la raíz, sin repetir)."""
+    manifiesto = _json_dict(raiz / ".claude-plugin" / "plugin.json")
+    extra = manifiesto.get(tipo)
+    declaradas = [extra] if isinstance(extra, str) else (extra if isinstance(extra, list) else [])
+    base = raiz.resolve()
+    salida, vistos = [], set()
+    for ruta in [raiz / tipo] + [raiz / e for e in declaradas if isinstance(e, str)]:
+        try:
+            r = ruta.resolve()
+        except OSError:
+            continue
+        if r in vistos or not r.is_dir() or not r.is_relative_to(base):
+            continue
+        vistos.add(r)
+        salida.append(r)
+    return salida
+
+
 def medir_plugins(home, proyecto, items):
     habilitados = plugins_habilitados(home, proyecto)
     if not habilitados:
@@ -191,9 +210,12 @@ def medir_plugins(home, proyecto, items):
             continue
         nombre = clave.split("@")[0]
         raiz = Path(ruta)
-        medir_skills(raiz / "skills", "plugin " + nombre, items)
-        medir_agentes(raiz / "agents", "plugin " + nombre, items)
-        medir_comandos(raiz / "commands", "plugin " + nombre, items)
+        for c in carpetas_plugin(raiz, "skills"):
+            medir_skills(c, "plugin " + nombre, items)
+        for c in carpetas_plugin(raiz, "agents"):
+            medir_agentes(c, "plugin " + nombre, items)
+        for c in carpetas_plugin(raiz, "commands"):
+            medir_comandos(c, "plugin " + nombre, items)
 
 
 def medir_reglas(carpeta, origen, items):

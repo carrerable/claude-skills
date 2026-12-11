@@ -166,6 +166,33 @@ class TestPlugins(unittest.TestCase):
                      json.dumps({"plugins": {"demo@mercado": [{"installPath": str(Path(h) / "no-existe")}]}}))
             self.assertEqual(mc.medir(Path(p), Path(h))["items"], [])
 
+    def _plugin_con_manifiesto(self, h, declarado, carpeta_skill):
+        base = Path(h) / "plugs" / "demo"
+        escribir(base / carpeta_skill / "x" / "SKILL.md", "---\nname: x\ndescription: Skill x.\n---\ncuerpo")
+        escribir(base / ".claude-plugin" / "plugin.json", json.dumps({"skills": declarado}))
+        escribir(Path(h) / ".claude" / "settings.json",
+                 json.dumps({"enabledPlugins": {"demo@mercado": True}}))
+        escribir(Path(h) / ".claude" / "plugins" / "installed_plugins.json",
+                 json.dumps({"version": 2, "plugins": {"demo@mercado": [{"installPath": str(base)}]}}))
+
+    def _skills_plugin(self, p, h):
+        return [i for i in mc.medir(Path(p), Path(h))["items"] if i["categoria"] == "skill (plugin demo)"]
+
+    def test_plugin_json_ruta_declarada_se_cuenta_una_vez(self):
+        with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as p:
+            self._plugin_con_manifiesto(h, "./.claude/skills/", ".claude/skills")
+            self.assertEqual(len(self._skills_plugin(p, h)), 1)
+
+    def test_plugin_json_ruta_fuera_de_la_raiz_no_se_cuenta(self):
+        with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as p:
+            self._plugin_con_manifiesto(h, "../fuera", "../fuera")
+            self.assertEqual(self._skills_plugin(p, h), [])
+
+    def test_plugin_json_ruta_igual_a_la_por_defecto_no_duplica(self):
+        with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as p:
+            self._plugin_con_manifiesto(h, "./skills", "skills")
+            self.assertEqual(len(self._skills_plugin(p, h)), 1)
+
     def test_comandos_globales_y_de_proyecto(self):
         with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as p:
             escribir(Path(h) / ".claude" / "commands" / "x.md", "---\ndescription: Hace x.\n---\n")
