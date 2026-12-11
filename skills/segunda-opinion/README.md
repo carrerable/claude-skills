@@ -13,4 +13,4 @@ Copia `SKILL.md` a `~/.claude/skills/segunda-opinion/SKILL.md` (global) o a `.cl
 
 ## Créditos
 
-Idea inspirada en `llm-council` (aiwithremy, sin licencia: solo la idea, nada de código) y `claudex-loop` (chaseai-yt). Redacción propia. Licencia: la del repositorio.
+Idea inspirada en `llm-council` (https://github.com/aiwithremy/claude-skills-llm-council, sin licencia: solo la idea, nada de código) y `claudex-loop` (https://github.com/chaseai-yt/claudex-loop, MIT: solo la idea, sin copiar texto). Redacción propia. Licencia: la del repositorio.
