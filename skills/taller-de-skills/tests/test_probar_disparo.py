@@ -1,8 +1,10 @@
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI.parent))
@@ -93,6 +95,37 @@ class TestEvaluar(unittest.TestCase):
         md = p.informe_md("mi-skill", "sonnet", 1, r, res, {"skills": ["mi-skill"], "plugins": []})
         self.assertIn("FALSO POSITIVO", md)
         self.assertIn("NO CUMPLE", md)
+
+
+def _proc(stdout):
+    return subprocess.CompletedProcess(args=[], returncode=1, stdout=stdout, stderr="")
+
+
+def _result(subtype, texto, is_error=True):
+    return json.dumps({"type": "result", "subtype": subtype, "is_error": is_error, "result": texto})
+
+
+class TestErroresDeSesion(unittest.TestCase):
+    def correr(self, stdout):
+        with mock.patch("probar_disparo.subprocess.run", return_value=_proc(stdout)):
+            return p.correr_frase("claude", "hola", "sonnet", Path("."), "mi-skill", 10)
+
+    def test_sin_sesion_es_error_no_fallo(self):
+        r = self.correr(_result("success", "Not logged in - Please run /login"))
+        self.assertEqual(r["estado"], "error")
+        self.assertIn("sesión", r["error"])
+
+    def test_max_turns_con_skill_sigue_siendo_acierto(self):
+        skill = ('{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill",'
+                 '"input":{"skill":"mi-skill"}}]}}')
+        r = self.correr(skill + "\n" + _result("error_max_turns", ""))
+        self.assertEqual(r["estado"], "ok")
+        self.assertTrue(r["disparo"])
+
+    def test_error_de_cupo(self):
+        r = self.correr(_result("success", "Claude usage limit reached"))
+        self.assertEqual(r["estado"], "error")
+        self.assertIn("cupo", r["error"])
 
 
 class TestCarga(unittest.TestCase):

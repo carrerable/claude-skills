@@ -12,7 +12,8 @@ Para cada frase corre `claude -p` en una carpeta temporal donde la skill probada
 y --strict-mcp-config. Cuenta como activación un tool_use de `Skill` cuyo nombre contenga el de la
 skill (o, como respaldo, un `Read` de su SKILL.md).
 
-Sale 0 si cumple el umbral (>= 5/6 de las frases `debe` y 0 falsos positivos) y 1 si no.
+Sale 0 si cumple el umbral (>= 5/6 de las frases `debe` y 0 falsos positivos), 1 si no cumple y
+2 si no se pudo probar (sin sesión, sin cupo o claude no instalado).
 Solo biblioteca estándar (Python 3.10+). Requiere Claude Code CLI en el PATH.
 """
 from __future__ import annotations
@@ -30,7 +31,7 @@ from pathlib import Path
 UMBRAL_DEBE = 5 / 6
 EXCLUIR_AL_COPIAR = {"evals", "tests", "__pycache__", ".git"}
 
-# Banderas de aislamiento confirmadas con `claude --help` (Claude Code 2.1.x).
+# Banderas de aislamiento verificadas en ejecución real con Claude Code 2.1.345 (`--max-turns` no aparece en `--help`).
 BANDERAS_AISLAMIENTO = [
     "--setting-sources", "project",   # ignora skills, plugins y hooks de ~/.claude
     "--strict-mcp-config",            # ningún servidor MCP salvo los pasados (ninguno)
@@ -104,6 +105,15 @@ def preparar_sandbox(carpeta_skill: Path, destino: Path) -> str:
     return slug
 
 
+def traducir_error(texto: str) -> str:
+    bajo = texto.lower()
+    if any(s in bajo for s in ("/login", "invalid api key", "not logged in", "authentication")):
+        return "Claude Code no tiene sesión iniciada. Abre una terminal, escribe `claude`, usa /login y repite la prueba."
+    if any(s in bajo for s in ("rate limit", "usage limit", "limit reached")):
+        return "Se agotó tu cupo de uso de Claude. Espera a que se reinicie y repite la prueba."
+    return "Claude Code devolvió un error: " + texto[:200]
+
+
 def correr_frase(exe: str, frase: str, modelo: str, sandbox: Path, slug: str, timeout: int) -> dict:
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
     try:
@@ -118,6 +128,11 @@ def correr_frase(exe: str, frase: str, modelo: str, sandbox: Path, slug: str, ti
     if not eventos(lineas):
         return {"estado": "error", "error": f"sin salida stream-json (exit {p.returncode}): {p.stderr.strip()[:200]}"}
     se_activo, evidencia = detectar_disparo(lineas, slug)
+    if not se_activo:
+        for ev in eventos(lineas):
+            if (ev.get("type") == "result" and ev.get("is_error")
+                    and ev.get("subtype") != "error_max_turns"):
+                return {"estado": "error", "error": traducir_error(str(ev.get("result") or ""))}
     return {"estado": "ok", "disparo": se_activo, "evidencia": evidencia, "init": info_init(lineas)}
 
 
@@ -207,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     exe = shutil.which("claude")
     if not exe:
         print("No encuentro `claude` en el PATH. Instala Claude Code CLI.", file=sys.stderr)
-        return 1
+        return 2
 
     reps = max(1, args.repeticiones)
     with tempfile.TemporaryDirectory(prefix="probar-disparo-") as tmp:
@@ -237,7 +252,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.salida:
         Path(args.salida).parent.mkdir(parents=True, exist_ok=True)
         Path(args.salida).write_text(md, encoding="utf-8")
-    return 0 if resumen["cumple"] else 1
+    return 0 if resumen["cumple"] else (2 if resumen["errores"] else 1)
 
 
 if __name__ == "__main__":

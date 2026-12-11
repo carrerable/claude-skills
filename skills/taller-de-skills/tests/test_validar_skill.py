@@ -103,12 +103,33 @@ class TestValidar(unittest.TestCase):
         self.assertTrue(any("600" in a or "líneas" in a for a in niveles(v.validar(c), "aviso")))
 
     def test_descripcion_en_bloque_plegado(self):
-        txt = "---\nname: mi-skill\ndescription: >\n  Primera parte\n  segunda parte.\n---\ncuerpo\n"
+        txt = "---\nname: mi-skill\ndescription: >\n  Primera parte\n  segunda parte cuando haga falta.\n---\ncuerpo\n"
         c = crear(self.base, "mi-skill", txt.encode("utf-8"))
         campos, _, err = v.parsear_frontmatter(txt)
         self.assertIsNone(err)
-        self.assertEqual(campos["description"], "Primera parte segunda parte.")
+        self.assertEqual(campos["description"], "Primera parte segunda parte cuando haga falta.")
         self.assertEqual(v.validar(c), [])
+
+    def test_yaml_descripcion_plana_continuada(self):
+        txt = "---\nname: mi-skill\ndescription: Hace algo útil.\n  Úsala cuando pidan algo.\n---\ncuerpo\n"
+        c = crear(self.base, "mi-skill", txt.encode("utf-8"))
+        self.assertEqual(niveles(v.validar(c), "error"), [])
+
+    def test_yaml_metadata_anidado(self):
+        txt = ("---\nname: mi-skill\ndescription: Hace algo. Úsala cuando pidan algo.\n"
+               "metadata:\n  autor: yo\n  version: 1\n---\ncuerpo\n")
+        c = crear(self.base, "mi-skill", txt.encode("utf-8"))
+        self.assertEqual(niveles(v.validar(c), "error"), [])
+
+    def test_yaml_allowed_tools_en_lista(self):
+        txt = ("---\nname: mi-skill\ndescription: Hace algo. Úsala cuando pidan algo.\n"
+               "allowed-tools:\n  - Read\n  - Grep\n---\ncuerpo\n")
+        c = crear(self.base, "mi-skill", txt.encode("utf-8"))
+        self.assertEqual(niveles(v.validar(c), "error"), [])
+
+    def test_descripcion_sin_cuando_es_aviso(self):
+        c = crear(self.base, "mi-skill", b"---\nname: mi-skill\ndescription: Hace algo.\n---\ncuerpo\n")
+        self.assertTrue(any("cuándo usarla" in a for a in niveles(v.validar(c), "aviso")))
 
     def test_cli_exit_codes_y_json(self):
         malo = crear(

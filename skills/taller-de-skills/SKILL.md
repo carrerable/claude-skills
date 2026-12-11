@@ -9,7 +9,7 @@ Ayudas a una persona (que quizá no programa) a crear una skill de Claude Code, 
 
 Hay tres modos. Pregunta cuál quiere si no queda claro; si dice «mi skill no se activa», empieza por **Validar** y sigue con **Probar disparo**.
 
-Los scripts están junto a este archivo y solo usan Python 3.10 o superior (sin instalar nada). Se llaman con `python` (en macOS/Linux a veces es `python3`).
+Los scripts están en la misma carpeta que este archivo (`<carpeta-de-esta-skill>`). Se llaman con `python`; si no existe, prueba `python3` (macOS/Linux) o `py` (Windows). Solo usan Python 3.10 o superior (sin instalar nada).
 
 ## Modo 1: Crear
 
@@ -33,11 +33,11 @@ Al terminar, pasa los modos 2 y 3 sobre la skill nueva y escribe también `evals
 ## Modo 2: Validar
 
 ```
-python validar_skill.py <carpeta_de_la_skill>
-python validar_skill.py <carpeta_de_la_skill> --json
+python <carpeta-de-esta-skill>/validar_skill.py <carpeta_de_la_skill>
+python <carpeta-de-esta-skill>/validar_skill.py <carpeta_de_la_skill> --json
 ```
 
-Sale con 0 si no hay errores y con 1 si los hay. Revisa: frontmatter válido, `name` igual a la carpeta, `description` presente (aviso si pasa de 250 caracteres, error si pasa de 1024), BOM, saltos de línea mezclados, rutas personales, cuerpo de más de 500 líneas y archivos referenciados que no existen.
+Sale con 0 si no hay errores y con 1 si los hay. Revisa: frontmatter válido, `name` igual a la carpeta, `description` presente (aviso si pasa de 250 caracteres, error si pasa de 1024, límite conservador de este validador; aviso si no dice cuándo usarla), BOM, saltos de línea mezclados, rutas personales, cuerpo de más de 500 líneas y archivos referenciados que no existen.
 
 Muestra al usuario la lista de hallazgos en palabras simples y arréglalos con su permiso, uno por uno.
 
@@ -55,10 +55,10 @@ Primero escribe un `disparo.json` con frases reales:
 Luego:
 
 ```
-python probar_disparo.py <carpeta_de_la_skill> <disparo.json> --modelo sonnet --salida informe.md
+python <carpeta-de-esta-skill>/probar_disparo.py <carpeta_de_la_skill> <disparo.json> --modelo sonnet --salida informe.md
 ```
 
-Por cada frase corre `claude -p` en una carpeta temporal donde la única skill de usuario es la probada (sin tus plugins, hooks ni CLAUDE.md) y mira si Claude la invocó. Cada frase es una llamada al modelo y consume tu cupo de uso: avisa al usuario antes de correr muchas. Cumple si activa al menos 5 de cada 6 frases de `debe` y **ninguna** de `no_debe`. Sale con 0 si cumple y con 1 si no. Requiere Claude Code instalado y con sesión iniciada.
+Por cada frase corre `claude -p` en una carpeta temporal donde la única skill de usuario es la probada (sin tus plugins, hooks ni CLAUDE.md) y mira si Claude la invocó. Cada frase es una llamada al modelo y consume tu cupo de uso: avisa al usuario antes de correr muchas. Cumple si activa al menos 5 de cada 6 frases de `debe` y **ninguna** de `no_debe`. Sale con 0 si cumple, con 1 si no cumple y con 2 si no se pudo probar (sin sesión, sin cupo o claude no instalado). Requiere Claude Code instalado y con sesión iniciada.
 
 Si no cumple, ajusta la descripción (ver abajo) y vuelve a correrlo; máximo dos ajustes seguidos, luego pregunta al usuario.
 
@@ -66,7 +66,7 @@ Si no cumple, ajusta la descripción (ver abajo) y vuelve a correrlo; máximo do
 
 Claude decide si usar una skill leyendo solo su `name` y su `description`. Si la skill no aparece, casi siempre es una de estas causas:
 
-1. **Descripción demasiado larga.** Se recorta y lo importante queda fuera. Déjala en 250 caracteres o menos y pon lo principal al inicio.
+1. **Descripción demasiado larga.** Claude Code solo muestra los primeros 1.536 caracteres de la descripción y, si tienes muchas skills, el listado se acorta aún más. Déjala en 250 caracteres o menos: es la recomendación de este taller para que lo principal quede al inicio.
 2. **Descripción vaga.** «Ayuda con documentos» no dice cuándo usarla. Escribe la tarea concreta y las situaciones: «Úsala cuando el usuario pida un resumen del informe».
 3. **Sin las palabras que la gente escribe.** Si la persona dice «jalar el login» y tu descripción dice «autenticación», no hay coincidencia. Incluye sinónimos, modismos y el inglés si lo mezclan.
 4. **BOM en Windows.** Algunos editores (el Bloc de notas antiguo, PowerShell con `Set-Content`) guardan una marca invisible al inicio y el frontmatter deja de leerse. `validar_skill.py` lo detecta y explica cómo arreglarlo: guarda el archivo como «UTF-8» sin BOM.

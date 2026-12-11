@@ -5,7 +5,7 @@ Crea, revisa y prueba skills de Claude Code en español, sin necesidad de saber 
 ## Qué hace
 
 - **Crear:** una entrevista corta (qué tarea, cuándo activarse, cuándo no, qué no tocar) y genera un `SKILL.md` con buenas prácticas.
-- **Validar** (`validar_skill.py`): frontmatter válido, `name` igual a la carpeta, descripción de 250 caracteres o menos (error si pasa de 1024), BOM, saltos de línea mezclados, rutas personales, cuerpo de más de 500 líneas y archivos referenciados que no existen.
+- **Validar** (`validar_skill.py`): frontmatter válido, `name` igual a la carpeta, descripción de 250 caracteres o menos (error si pasa de 1024, límite conservador de este validador; aviso si no dice cuándo usarla), BOM, saltos de línea mezclados, rutas personales, cuerpo de más de 500 líneas y archivos referenciados que no existen.
 - **Probar disparo** (`probar_disparo.py`): corre `claude -p` por cada frase de un `disparo.json` en una carpeta temporal aislada y reporta aciertos, fallos y falsos positivos.
 - Explica en llano por qué una skill no se activa y cómo arreglarlo.
 
@@ -14,6 +14,7 @@ Crea, revisa y prueba skills de Claude Code en español, sin necesidad de saber 
 - Python 3.10 o superior (solo biblioteca estándar).
 - Claude Code CLI instalado y con sesión iniciada (solo para `probar_disparo.py`; cada frase es una llamada al modelo y gasta cupo).
 - Funciona en Windows, macOS y Linux.
+- `probar_disparo.py` da a Claude las herramientas Skill y Read. No pruebes skills de terceros sin pasarlas antes por `revisar-skill-ajena`.
 
 ## Uso
 
@@ -28,7 +29,7 @@ python probar_disparo.py <carpeta_de_la_skill> <disparo.json> [--modelo sonnet] 
 {"debe": ["frase que debe activarla", "..."], "no_debe": ["frase que no", "..."]}
 ```
 
-Códigos de salida: 0 si todo bien (validador: sin errores; probador: cumple el umbral de al menos 5 de cada 6 frases `debe` y 0 falsos positivos) y 1 si no.
+Códigos de salida: 0 si todo bien (validador: sin errores; probador: cumple el umbral de al menos 5 de cada 6 frases `debe` y 0 falsos positivos) y 1 si no. El probador sale con 2 si no se pudo probar (sin sesión, sin cupo o claude no instalado).
 
 Tests: `python -m unittest discover -s tests` desde esta carpeta.
 

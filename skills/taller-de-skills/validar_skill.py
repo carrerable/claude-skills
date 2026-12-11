@@ -26,7 +26,8 @@ KEBAB = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 RUTA_PERSONAL = re.compile(
     r"(?:[A-Za-z]:[\\/]Users[\\/]|/home/|/Users/)(?![<%{$])([^\\/\s`'\"<>)]+)"
 )
-ENLACE_MD = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+CUANDO = re.compile(r"(?i)\b(?:úsala|usala|úsalo|cuando|siempre que|use when|use it|when)\b")
+ENLACE_MD =re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 RUTA_CODIGO = re.compile(r"`((?:scripts|references|assets|evals)/[\w./-]+)`")
 
 
@@ -51,6 +52,12 @@ def parsear_frontmatter(texto: str) -> tuple[dict | None, str, str | None]:
     while i < fin:
         linea = lineas[i].rstrip("\r")
         if not linea.strip() or linea.lstrip().startswith("#"):
+            i += 1
+            continue
+        if (linea[:1] in (" ", "\t") or linea.startswith("- ")) and campos:
+            ultima = list(campos)[-1]
+            if ultima == "description" and not linea.lstrip().startswith("- "):
+                campos[ultima] = (campos[ultima] + " " + linea.strip()).strip()
             i += 1
             continue
         m = re.match(r"^([A-Za-z0-9_-]+):\s*(.*)$", linea)
@@ -135,9 +142,11 @@ def validar(carpeta: Path) -> list[dict]:
             elif n > DESC_AVISO:
                 res.append(hallazgo(
                     "aviso",
-                    f"'description' mide {n} caracteres; lo recomendado es ≤ {DESC_AVISO}. "
-                    "Una descripción larga se recorta y la skill se activa peor.",
+                    f"'description' mide {n} caracteres; lo recomendado es ≤ {DESC_AVISO} "
+                    "para que lo principal quede al inicio.",
                 ))
+            if not CUANDO.search(desc):
+                res.append(hallazgo("aviso", "La descripción no dice cuándo usarla."))
 
     n_lineas = len(cuerpo.strip("\n").split("\n")) if cuerpo.strip() else 0
     if n_lineas > CUERPO_AVISO:
