@@ -29,10 +29,17 @@ Principio (v1.2.2): nada que controle el autor del paquete (extension, nombre,
 cabecera, rol de git, carpeta .git) hace que un archivo deje de analizarse; como
 mucho baja el aviso. Medios con firma fuerte, comprimidos y el interior de .git
 se analizan igual y de ellos solo cuentan los hallazgos ROJO.
+
+v1.2.3: ninguna vista sustituye al texto completo. Los tipos de texto (scripts,
+.md, .json, .txt, .yml, sin extension, "#!"...) se leen siempre enteros; la
+lectura por cadenas ASCII de un binario solo se anade. Si hay algun byte fuera
+del ASCII imprimible se anade ademas la lectura sin esos bytes (cu<0xff>rl se
+lee curl), tambien en la via rapida de los binarios grandes.
 """
 from __future__ import annotations
 
 import argparse
+import bisect
 import fnmatch
 import json
 import os
@@ -122,8 +129,16 @@ EXT_WSH = {".hta", ".vbs", ".vbe", ".wsf", ".jse"}
 # Extensiones donde una marca UTF-16/32 (BOM) no es normal
 EXT_BOM_RARO = {".sh", ".bash", ".py", ".md", ".json", ".js", ".ts", ".yml",
                 ".yaml", ".toml"}
+# Tipos de texto (ademas de EXT_SCRIPT, sin extension y "#!"): se analizan
+# SIEMPRE con el texto completo decodificado, nunca solo por sus cadenas.
+EXT_TEXTO = {".md", ".markdown", ".mdx", ".txt", ".text", ".json", ".jsonc",
+             ".yml", ".yaml", ".toml", ".ini", ".cfg", ".conf", ".e" "nv", ".xml",
+             ".html", ".htm", ".svg", ".csv", ".tsv", ".rst", ".css", ".jsx",
+             ".tsx", ".zsh", ".fish", ".lua", ".go", ".rs", ".java", ".c", ".h",
+             ".cpp", ".cs", ".sql", ".r", ".tf", ".properties", ".log"}
 # IO_REPARSE_TAG_NAME_SURROGATE: el punto de reanalisis apunta a otra ruta
-# (enlace simbolico, union, enlace de WSL). Los de OneDrive "solo en linea" no.
+# (enlace simbolico, union, enlace de WSL). Los de servicios de sincronizacion
+# en la nube (archivos solo en linea) no.
 REPARSE_ENLACE = 0x20000000
 
 I = re.IGNORECASE
@@ -188,6 +203,75 @@ SEV_POR_EXT = {
                              AMARILLO),
     "descargador-sistema": ({".bat", ".cmd"}, AMARILLO),
 }
+
+
+# Filtro rapido (v1.2.3): toda coincidencia de cada regla contiene al menos una
+# de estas claves (en minusculas). En una linea sin ninguna, la regla no se
+# prueba. Solo ahorra tiempo: no cambia lo que se detecta.
+CLAVES_REGLA = {
+    "curl-pipe-shell": ("curl", "wget"),
+    "curl-pipe-interprete": ("curl", "wget"),
+    "curl-sustitucion": ("curl", "wget"),
+    "descarga-y-ejecuta": ("curl", "wget"),
+    "iwr-iex": ("iw" "r", "ir" "m", "invoke-"),
+    "iex-descarga": ("iex", "invoke-"),
+    "powershell-codificado": ("powershell", "pwsh"),
+    "base64-ejecutado": ("base64", "atob", "b64decode"),
+    "exec-decodificado": ("exec", "eval"),
+    "tareas-al-abrir-carpeta": ("runon",),
+    "persistencia-sistema": ("crontab", "schtasks", "scheduledtask", "currentversion",
+                             "launchctl", "systemctl", "new-" "service", "launch" "agents"),
+    "descargador-sistema": ("certutil", "bitsadmin", "bitstransfer", "mshta",
+                            "regsvr32"),
+    "escritura-persistente": ("bashrc", "zshrc", "profile", "settings", "startup"),
+    "ofuscacion-escapes": ("\\x", "\\u"),
+    "instala-paquetes": ("npm", "yarn", "pip", "npx"),
+    "script-con-red": ("requests.", "urllib", "http.client", "fetch", "axios",
+                       "xmlhttprequest", "curl", "wget", "invoke-", "iwr", "irm",
+                       "socket.", "net/http", "http.request", "https.request",
+                       "aiohttp", "httpx", "webclient"),
+    # partidas como en RE_SECRETO, para que este archivo no se marque a si mismo
+    "secretos": (".e" "nv", "id_" "rsa", "id_" "ed25519", ".ss" "h", "cook" "ie",
+                 "login " "data", ".aw" "s", ".npm" "rc", "credentials" ".json"),
+    "url-externa": ("http",),
+    # chequeos a nivel de archivo: sin ninguna de estas claves no se hacen
+    "frombase64": ("frombase64",),
+    "descarga-a-archivo": ("invoke-", "iwr", "curl", "wget"),
+}
+# Caracteres no ASCII que re.IGNORECASE iguala a una letra ASCII (Python 3.11
+# y 3.12): se pasan a esa letra antes de buscar las claves.
+_PLEGAR = str.maketrans({"\u0130": "i", "\u0131": "i", "\u017f": "s",
+                         "\u212a": "k"})
+
+
+def _lineas_con_claves(texto: str, lineas):
+    """{regla: conjunto de indices (desde 0) de las lineas con alguna clave}.
+    Busca cada clave en todo el texto (rapido) en vez de linea por linea."""
+    minus = texto if texto.isascii() else texto.translate(_PLEGAR)
+    minus = minus.lower()
+    if len(minus) != len(texto):           # no deberia pasar: no filtra nada
+        todas = set(range(len(lineas)))
+        return {regla: todas for regla in CLAVES_REGLA}
+    inicios, pos = [], 0
+    for linea in lineas:
+        inicios.append(pos)
+        pos += len(linea) + 1
+    por_clave = {}
+    resultado = {}
+    for regla, claves in CLAVES_REGLA.items():
+        conjunto = set()
+        for clave in claves:
+            if clave not in por_clave:
+                encontradas, k = set(), minus.find(clave)
+                while k != -1:
+                    n = bisect.bisect_right(inicios, k) - 1
+                    encontradas.add(n)
+                    sig = inicios[n + 1] if n + 1 < len(inicios) else len(minus)
+                    k = minus.find(clave, sig)
+                por_clave[clave] = encontradas
+            conjunto |= por_clave[clave]
+        resultado[regla] = conjunto
+    return resultado
 
 
 def _severidad(regla, sev, ext):
@@ -282,7 +366,8 @@ def _truncar(texto: str) -> str:
 
 def _es_enlace(ruta):
     """Enlace simbolico, union de Windows u otro punto de reanalisis que apunta
-    a otra ruta. Los archivos de OneDrive "solo en linea" no cuentan."""
+    a otra ruta. Los de servicios de sincronizacion en la nube (archivos solo
+    en linea) no cuentan."""
     if os.path.islink(ruta):
         return True
     try:
@@ -610,6 +695,7 @@ def _firma_medio(base, ext, datos: bytes):
 
 
 _IMPRIMIBLES = bytes([9, 10, 13] + list(range(32, 127)))
+_NO_IMPRIMIBLES = bytes(sorted(set(range(256)) - set(_IMPRIMIBLES)))
 RE_CADENAS = re.compile(rb"[\t\x20-\x7e]{6,}")
 
 
@@ -623,6 +709,13 @@ def _cadenas(datos: bytes) -> str:
     """Tramos de 6 o mas caracteres ASCII imprimibles, uno por linea (como
     strings): el texto escondido en un binario sin analizar megas de basura."""
     return "\n".join(m.decode("ascii") for m in RE_CADENAS.findall(datos))
+
+
+def _vista_ascii(datos: bytes) -> str:
+    """El archivo sin ningun byte fuera del ASCII imprimible (ni nulos, ni de
+    control, ni >= 0x80): los bytes se ELIMINAN, no separan, asi "cu\xffrl"
+    se lee "curl". Los saltos de linea se conservan."""
+    return datos.translate(None, _NO_IMPRIMIBLES).decode("ascii")
 
 
 def _vistas_binario(datos: bytes):
@@ -810,6 +903,8 @@ def _analizar_texto(rel, texto, hallazgos, dominios, rol=None):
     omitir_urls = rel_l == ".git/config" or (
         base.startswith(("license", "licence", "copying")) and ext not in EXT_SCRIPT)
 
+    claves = _lineas_con_claves(texto, lineas)
+
     # Reglas por linea
     for n, linea in enumerate(lineas, 1):
         if len(linea) > 1000:
@@ -819,22 +914,26 @@ def _analizar_texto(rel, texto, hallazgos, dominios, rol=None):
             ofuscada = True
         else:
             ofuscada = False
+        k = n - 1
         for regla, sev, rx in REGLAS_LINEA:
-            if rx.search(linea[:20000]):
+            if k in claves[regla] and rx.search(linea[:20000]):
                 hallazgos.append(Hallazgo(rel, n, regla, linea,
                                           _severidad(regla, sev, ext)))
-        if RE_PERSISTENCIA.search(linea[:20000]):
+        if (k in claves["escritura-persistente"]
+                and RE_PERSISTENCIA.search(linea[:20000])):
             hallazgos.append(Hallazgo(rel, n, "escritura-persistente", linea, ROJO))
-        if RE_ESCAPES.search(linea[:20000]):
+        if k in claves["ofuscacion-escapes"] and RE_ESCAPES.search(linea[:20000]):
             hallazgos.append(Hallazgo(rel, n, "ofuscacion-escapes", linea, AMARILLO))
         elif not ofuscada and RE_BLOB_B64.search(linea[:20000]):
             hallazgos.append(Hallazgo(rel, n, "ofuscacion-blob-base64", linea,
                                       AMARILLO))
-        if RE_INSTALAR.search(linea) or RE_NPX.search(linea):
+        if k in claves["instala-paquetes"] and (RE_INSTALAR.search(linea)
+                                                 or RE_NPX.search(linea)):
             hallazgos.append(Hallazgo(rel, n, "instala-paquetes", linea, AMARILLO))
-        if ext in EXT_SCRIPT and RE_RED_SCRIPT.search(linea):
+        if (ext in EXT_SCRIPT and k in claves["script-con-red"]
+                and RE_RED_SCRIPT.search(linea)):
             hallazgos.append(Hallazgo(rel, n, "script-con-red", linea, AMARILLO))
-        if not omitir_urls:
+        if not omitir_urls and k in claves["url-externa"]:
             for m in RE_URL.finditer(linea):
                 dom = m.group(1).lower().rstrip(".")
                 if dom in DOMINIOS_IGNORADOS or dom.endswith(".example.com"):
@@ -866,7 +965,8 @@ def _analizar_texto(rel, texto, hallazgos, dominios, rol=None):
         i = j + 1
 
     # base64 + ejecucion en PowerShell (a nivel de archivo)
-    if re.search(r"FromBase64(?:)String", texto, I) and re.search(
+    if claves["frombase64"] and re.search(
+            r"FromBase64(?:)String", texto, I) and re.search(
             r"\b(ie(?:)x|invoke-(?:)expression)\b|Assembly\]::Load|"
             r"\[Reflection\.Assembly\]", texto, I):
         n = 1
@@ -877,7 +977,7 @@ def _analizar_texto(rel, texto, hallazgos, dominios, rol=None):
         hallazgos.append(Hallazgo(rel, n, "base64-ejecutado", lineas[n - 1], ROJO))
 
     # Descarga a un archivo y lo ejecuta (a nivel de archivo)
-    if RE_EJECUTA_LOCAL.search(texto):
+    if claves["descarga-a-archivo"] and RE_EJECUTA_LOCAL.search(texto):
         for n, linea in enumerate(lineas, 1):
             if RE_DESCARGA_A_ARCHIVO.search(linea[:20000]):
                 hallazgos.append(Hallazgo(rel, n, "descarga-y-ejecuta-archivo",
@@ -893,15 +993,17 @@ def _analizar_texto(rel, texto, hallazgos, dominios, rol=None):
     # Lectura de secretos + red
     ventana_ya = False
     for n, linea in enumerate(lineas, 1):
-        if RE_SECRETO.search(linea[:5000]):
+        if n - 1 in claves["secretos"] and RE_SECRETO.search(linea[:5000]):
             ini, fin = max(0, n - 1 - VENTANA_EXFIL), min(len(lineas), n + VENTANA_EXFIL)
             if any(RE_RED.search(l[:5000]) for l in lineas[ini:fin]):
                 hallazgos.append(Hallazgo(rel, n, "secretos-y-red", linea, ROJO))
                 ventana_ya = True
                 break
-    if not ventana_ya and RE_RED.search(texto) and ext in EXT_SCRIPT:
+    if (not ventana_ya and ext in EXT_SCRIPT and claves["secretos"]
+            and RE_RED.search(texto)):
         for n, linea in enumerate(lineas, 1):
-            if RE_SECRETO.search(linea[:5000]):
+            if (n - 1 in claves["secretos"]
+                    and RE_SECRETO.search(linea[:5000])):
                 hallazgos.append(Hallazgo(rel, n, "secretos-y-red-en-archivo",
                                           linea, AMARILLO))
                 break
@@ -1002,10 +1104,24 @@ def _analizar_archivo(rel, datos, tam, hallazgos, dominios, rol=None):
                                   f"{tam} bytes, solo se revisaron los primeros "
                                   f"{MAX_ARCHIVO}", AMARILLO))
     datos = datos[:MAX_ARCHIVO]
-    if (nulos or binario_conocido) and _parece_binario(datos):
-        vistas = _vistas_binario(datos)       # rendimiento: no megas de basura
+    # v1.2.3: las cadenas (tramos ASCII) solo se ANADEN; nunca sustituyen al
+    # texto completo de un tipo de texto, porque un byte alto o un nulo en
+    # medio de una palabra la parte en tramos que no casan con las reglas.
+    textual = (ext in EXT_SCRIPT or ext in EXT_TEXTO or not ext
+               or datos[:2] == b"#!")
+    no_imprimibles = len(datos.translate(None, _IMPRIMIBLES))
+    # Via rapida (solo cadenas, por rendimiento) unicamente para binarios de
+    # verdad de un tipo que no es texto: comprimido o medio con firma fuerte, o
+    # mas de la mitad de bytes no imprimibles.
+    rapido = (not textual and (nulos or binario_conocido)
+              and no_imprimibles * 100 > len(datos) * 15
+              and (binario_conocido or no_imprimibles * 2 > len(datos)))
+    if rapido:
+        vistas = _vistas_binario(datos)
     elif nulos:
         vistas = _vistas_sin_nulos(datos)
+        if _parece_binario(datos):
+            vistas += _vistas_binario(datos)
     elif bom is None:
         vistas = [datos.decode("utf-8", errors="replace")]
     else:
@@ -1022,6 +1138,10 @@ def _analizar_archivo(rel, datos, tam, hallazgos, dominios, rol=None):
                                       AMARILLO))
         vistas = [segun_bom, datos[largo_bom:].replace(b"\x00", b"").decode(
             "utf-8", errors="replace")]
+    if no_imprimibles:
+        # Siempre que haya algun byte fuera del ASCII imprimible: la lectura
+        # sin esos bytes (cu<0xff>rl -> curl), tambien en la via rapida.
+        vistas.append(_vista_ascii(datos[largo_bom:]))
     textos = [t.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
               for t in vistas]
 

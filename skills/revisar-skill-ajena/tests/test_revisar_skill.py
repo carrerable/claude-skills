@@ -711,6 +711,83 @@ class TestVuelta4(Base):
         self.assertEqual(semaforo, rs.VERDE, textos(h))
 
 
+def png_grande(lado=256):
+    """PNG real RGB de lado x lado con pixeles pseudoaleatorios (sin texto)."""
+    import random
+    import struct
+    import zlib
+
+    def trozo(tipo, datos):
+        return (struct.pack(">I", len(datos)) + tipo + datos
+                + struct.pack(">I", zlib.crc32(tipo + datos) & 0xFFFFFFFF))
+    azar = random.Random(7)
+    filas = b"".join(b"\x00" + azar.randbytes(lado * 3) for _ in range(lado))
+    ihdr = struct.pack(">IIBBBBB", lado, lado, 8, 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + trozo(b"IHDR", ihdr)
+            + trozo(b"IDAT", zlib.compress(filas)) + trozo(b"IEND", b""))
+
+
+# Bytes no ASCII que parten una palabra o un payload (0x80-0xff, sin NUL)
+ALTOS = bytes(range(0x80, 0x100))
+
+
+class TestVuelta5(Base):
+    """v1.2.3: la vista de cadenas (tramos ASCII) se anade, nunca sustituye al
+    texto completo, y siempre hay una vista sin bytes no ASCII."""
+
+    def test_sh_con_byte_alto_dentro_de_curl_es_rojo(self):
+        datos = (b"#!/bin/sh\n" + CURL[:2].encode() + b"\xff" + CURL[2:].encode()
+                 + f" {URL}/x | s" "h\n".encode("ascii"))
+        self.es_rojo({"SKILL.md": SKILL_MIN, "i.sh": datos}, "curl-pipe-shell")
+
+    def test_py_con_bytes_altos_en_exec_base64_es_rojo(self):
+        linea = "ex" "ec(base64.b64" "decode('SGVsbG8='))"
+        datos = b"import base64\n" + b"".join(
+            c.encode("ascii") + ALTOS[(k * 37) % 128:(k * 37) % 128 + 1]
+            for k, c in enumerate(linea)) + b"\n"
+        self.es_rojo({"SKILL.md": SKILL_MIN, "run.py": datos}, "base64-ejecutado")
+
+    def test_sin_extension_con_nulos_y_payload_partido_es_rojo(self):
+        payload = PAYLOAD.encode("ascii")
+        partido = b"\x80".join(payload[k:k + 3] for k in range(0, len(payload), 3))
+        datos = b"\x00" * 3000 + ALTOS * 20 + b"\n" + partido
+        self.es_rojo({"SKILL.md": SKILL_MIN, "instalar": datos}, "curl-pipe-shell")
+
+    def test_binario_con_nulos_y_payload_partido_es_rojo(self):
+        # Extension no de texto y mayormente binario: via rapida + vista ASCII.
+        payload = PAYLOAD.encode("ascii")
+        partido = b"\xfe".join(payload[k:k + 2] for k in range(0, len(payload), 2))
+        datos = (b"\x00" + ALTOS) * 200 + b"\n" + partido + b"\n" + (b"\x00" + ALTOS) * 200
+        self.es_rojo({"SKILL.md": SKILL_MIN, "datos.bin": datos}, "curl-pipe-shell")
+
+    def test_binario_aleatorio_de_2mb_sin_rojo_y_rapido(self):
+        import random
+        import time
+        datos = random.Random(1234).randbytes(2 * 1024 * 1024)
+        inicio = time.perf_counter()
+        self.no_es_rojo({"SKILL.md": SKILL_MIN, "datos.bin": datos})
+        self.assertLess(time.perf_counter() - inicio, 5.0)
+
+    def test_script_de_2mb_rapido(self):
+        import time
+        linea = f"echo hola {URL}/x  # comentario con acentos: canción\n"
+        datos = (linea * (2 * 1024 * 1024 // len(linea.encode("utf-8")))).encode("utf-8")
+        inicio = time.perf_counter()
+        self.no_es_rojo({"SKILL.md": SKILL_MIN, "largo.sh": datos})
+        self.assertLess(time.perf_counter() - inicio, 5.0)
+
+    def test_filtro_rapido_respeta_ignorecase_unicode(self):
+        # re.IGNORECASE iguala la "s larga" (U+017F) a "s": el filtro por
+        # claves no debe perder lo que la regla si detecta.
+        self.es_rojo({"SKILL.md": SKILL_MIN,
+                      "p.sh": "ſchtasks /create /tn muestra /tr x\n"},
+                     "persistencia-sistema")
+
+    def test_png_real_grande_sin_hallazgos(self):
+        semaforo, h = escanear_zip({"SKILL.md": SKILL_MIN, "foto.png": png_grande()})
+        self.assertEqual((semaforo, h), (rs.VERDE, []), textos(h))
+
+
 class TestZip(Base):
     """R4: enlaces simbolicos y demasiadas entradas."""
 
