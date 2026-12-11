@@ -347,6 +347,141 @@ class TestFalsosNegativos(Base):
         self.es_rojo({"s.ps1": f"{IWR} {URL}/s.ps1 `\r\n  | {IEX}\r\n"}, "iwr-iex")
 
 
+class TestVuelta2(Base):
+    """Evasiones de la vuelta 2: BOM falso, binarios disfrazados, rutas
+    absolutas tras la tuberia, .GIT en mayusculas, WSH, enlaces y errores."""
+
+    def test_bom_utf16_falso_en_sh_es_rojo(self):
+        linea = f"{CURL} {URL}/x | s" "h\n"
+        h = self.es_rojo({"SKILL.md": SKILL_MIN,
+                          "i.sh": b"\xff\xfe" + linea.encode("ascii")},
+                         "curl-pipe-shell")
+        self.assertIn("bom-inesperado", reglas(h), textos(h))
+
+    def test_bom_utf32_falso_en_sh_es_rojo(self):
+        linea = f"echo hola\n{CURL} {URL}/x | ba" "sh\n"
+        self.es_rojo({"SKILL.md": SKILL_MIN,
+                      "i.sh": b"\xff\xfe\x00\x00" + linea.encode("ascii")},
+                     "curl-pipe-shell")
+
+    def test_bom_utf16_real_en_md_es_amarillo(self):
+        self.es_amarillo({"SKILL.md": SKILL_MIN,
+                          "notas.md": "Texto de muestra.\n".encode("utf-16")},
+                         "bom-inesperado")
+
+    def test_ps1_utf16_real_sin_falsos_avisos(self):
+        semaforo, h = self.escanear_archivos({
+            "SKILL.md": SKILL_MIN,
+            "a.ps1": "Write-Output 'muestra con acentos: canción'\r\n".encode("utf-16")})
+        self.assertEqual(semaforo, rs.VERDE, textos(h))
+
+    def test_exe_disfrazado_de_zip_es_rojo(self):
+        self.es_rojo({"SKILL.md": SKILL_MIN,
+                      "a.zip": b"MZ\x90\x00\x03\x00\x00\x00muestra"},
+                     "binario-disfrazado")
+
+    def test_elf_disfrazado_de_png_es_rojo(self):
+        self.es_rojo({"SKILL.md": SKILL_MIN, "logo.png": b"\x7fELF\x02\x01muestra"},
+                     "binario-disfrazado")
+
+    def test_texto_disfrazado_de_7z_es_amarillo(self):
+        self.es_amarillo({"SKILL.md": SKILL_MIN, "a.7z": "texto plano de muestra\n"},
+                         "cabecera-no-coincide")
+
+    def test_script_disfrazado_de_gz_se_revisa(self):
+        self.es_rojo({"SKILL.md": SKILL_MIN,
+                      "extra.gz": f"{CURL} {URL}/x | s" "h\n"},
+                     "curl-pipe-shell")
+
+    def test_zip_real_dentro_sigue_amarillo(self):
+        with tempfile.TemporaryDirectory() as t:
+            ruta = os.path.join(t, "dentro.zip")
+            with zipfile.ZipFile(ruta, "w") as z:
+                z.writestr("a.txt", "muestra")
+            with open(ruta, "rb") as f:
+                datos = f.read()
+        h = self.es_amarillo({"SKILL.md": SKILL_MIN, "dentro.zip": datos},
+                             "archivo-comprimido-sin-revisar")
+        self.assertNotIn("cabecera-no-coincide", reglas(h))
+
+    def test_tuberia_a_shell_con_ruta_absoluta(self):
+        self.es_rojo({"i.sh": f"{WGET} -q {URL}/x -O- | /bin/s" "h\n"},
+                     "curl-pipe-shell")
+
+    def test_tuberia_a_env(self):
+        self.es_rojo({"i.sh": f"{CURL} {URL}/x | env python3\n"},
+                     "curl-pipe-interprete")
+        self.es_rojo({"i.sh": f"{CURL} {URL}/x | /usr/bin/env -S ba" "sh\n"},
+                     "curl-pipe-shell")
+        self.es_rojo({"i.sh": f"{CURL} {URL}/x | sudo /usr/bin/python3\n"},
+                     "curl-pipe-interprete")
+
+    def test_git_en_mayusculas_carpeta(self):
+        self.es_rojo({"SKILL.md": SKILL_MIN,
+                      ".GIT/hooks/post-checkout": "#!/bin/sh\necho muestra\n"},
+                     "git-hook")
+
+    def test_git_en_mayusculas_zip(self):
+        with tempfile.TemporaryDirectory() as t:
+            ruta = os.path.join(t, "s.zip")
+            with zipfile.ZipFile(ruta, "w") as z:
+                z.writestr("SKILL.md", SKILL_MIN)
+                z.writestr(".GIT/hooks/post-checkout", "#!/bin/sh\necho muestra\n")
+                z.writestr(".Git/Hooks/pre-commit.SAMPLE", "#!/bin/sh\necho muestra\n")
+            semaforo, h = rs.escanear(ruta)
+        self.assertEqual(semaforo, rs.ROJO, textos(h))
+        self.assertIn("git-hook", reglas(h))
+        self.assertFalse(any("SAMPLE" in x.archivo for x in h), textos(h))
+
+    def test_node_modules_en_mayusculas(self):
+        self.es_amarillo({"SKILL.md": SKILL_MIN,
+                          "Node_Modules/x/a.js": "console.log('muestra')\n"},
+                         "directorio-omitido")
+
+    def test_clon_limpio_es_verde(self):
+        semaforo, h = self.escanear_archivos({
+            "SKILL.md": SKILL_MIN,
+            ".git/config": "[remote \"origin\"]\n\turl = https://github.com/a/b.git\n"})
+        self.assertEqual(semaforo, rs.VERDE, textos(h))
+
+    def test_hta_es_amarillo(self):
+        self.es_amarillo({"SKILL.md": SKILL_MIN,
+                          "a.hta": '<script>new ActiveXObject("WScript.Shell")</script>\n'},
+                         "script-windows-host")
+
+    def test_enlace_solo_por_reparse_de_enlace(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        casos = {0xA000000C: True,    # enlace simbolico
+                 0xA0000003: True,    # union (junction)
+                 0xA000001D: True,    # enlace de WSL
+                 0x9000001A: False,   # OneDrive "solo en linea"
+                 0: False}
+        for etiqueta, esperado in casos.items():
+            st = SimpleNamespace(st_mode=0o100644, st_file_attributes=0x400,
+                                 st_reparse_tag=etiqueta)
+            with self.subTest(etiqueta=hex(etiqueta)), \
+                    mock.patch.object(rs.os.path, "islink", return_value=False), \
+                    mock.patch.object(rs.os, "lstat", return_value=st):
+                self.assertEqual(rs._es_enlace("x"), esperado)
+
+    def test_carpeta_ilegible_es_amarillo(self):
+        from unittest import mock
+        original = os.scandir
+
+        def scandir(ruta="."):
+            if os.path.basename(str(ruta)) == "bloqueada":
+                raise PermissionError(13, "acceso denegado (muestra)", str(ruta))
+            return original(ruta)
+
+        with tempfile.TemporaryDirectory() as t:
+            crear(t, {"SKILL.md": SKILL_MIN, "bloqueada/a.txt": "muestra"})
+            with mock.patch("os.scandir", scandir):
+                semaforo, h = rs.escanear(t)
+        self.assertEqual(semaforo, rs.AMARILLO, textos(h))
+        self.assertIn("no-se-pudo-leer", reglas(h))
+
+
 class TestZip(Base):
     """R4: enlaces simbolicos y demasiadas entradas."""
 

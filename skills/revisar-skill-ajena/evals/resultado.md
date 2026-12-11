@@ -10,9 +10,9 @@ Se comprueban con `python -B -m unittest discover -s tests -t .` (desde la carpe
 
 ## Caso 2: muestras maliciosas falsas dan ROJO con la regla correcta
 
-- **Entrada:** cada carpeta `tests/muestras/rojo_*` (descarga canalizada a la shell, PowerShell codificado, base64 ejecutado, tarea `folderOpen`, escritura en `.bashrc`, lectura de `.ssh` con envío por red) y, creados en una carpeta temporal, un zip con ruta `..`, un `.exe` de texto y un `.bat` con descarga.
+- **Entrada:** las muestras ROJAS se generan en una carpeta temporal durante los tests (`TestRojo`): descarga canalizada a la shell, PowerShell codificado, base64 ejecutado, tarea `folderOpen`, escritura en `.bashrc`, lectura de `.ssh` con envío por red; y, también en temporal, un zip con ruta `..`, un `.exe` de texto y un `.bat` con descarga.
 - **Debe salir:** `SEMAFORO: ROJO`, la regla esperada en la lista (`archivo:línea:regla:fragmento`, fragmento ≤ 120 caracteres) y código de salida 2.
-- **Cómo se comprueba:** script (`TestRojo`, `test_formato_y_truncado_a_120`, `test_json`).
+- **Cómo se comprueba:** script (`TestRojo`, `test_formato_y_truncado_a_120`, `test_json`). Las evasiones conocidas (BOM falso, ejecutable renombrado a `.zip`, `| /bin/sh`, `| env python3`, `.GIT/hooks`) están en `TestVuelta2`.
 
 ## Caso 3: hooks y MCP dan AMARILLO y listan lo que ejecutan
 

@@ -20,7 +20,8 @@ peligrosos; para ignorarlos usa --excluir de forma explicita (por ejemplo
 puede esconderse con un nombre parecido.
 
 No recorre node_modules/ ni __pycache__/ (los marca AMARILLO
-"directorio-omitido") y de .git/ solo revisa config y hooks/* activos.
+"directorio-omitido") y de .git/ solo revisa config y hooks/* activos (sin
+distinguir mayusculas: .GIT es la misma carpeta en Windows y macOS).
 """
 from __future__ import annotations
 
@@ -54,26 +55,53 @@ EXT_COMPRIMIDOS = {".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".xz",
 DIRS_OMITIDOS = {"node_modules", "__pycache__"}
 # De .git/ solo se revisan config y hooks/* (los .sample no se ejecutan).
 
+# Cabeceras de ejecutables: MZ (Windows), ELF (Linux), Mach-O y universal (macOS)
+FIRMAS_EJECUTABLE = (b"\x7fELF", b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf",
+                     b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
+# Cabecera esperada de cada comprimido: (desplazamiento, firmas posibles)
+CABECERAS_COMPRIMIDO = {
+    ".zip": (0, (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")),
+    ".7z": (0, (b"7z\xbc\xaf\x27\x1c",)),
+    ".rar": (0, (b"Rar!",)),
+    ".gz": (0, (b"\x1f\x8b",)),
+    ".tgz": (0, (b"\x1f\x8b",)),
+    ".bz2": (0, (b"BZh",)),
+    ".xz": (0, (b"\xfd7zXZ",)),
+    ".cab": (0, (b"MSCF",)),
+    ".tar": (257, (b"ustar",)),
+    ".iso": (32769, (b"CD001", b"BEA01")),
+}
+# Scripts de Windows Script Host: se ejecutan con doble clic
+EXT_WSH = {".hta", ".vbs", ".vbe", ".wsf", ".jse"}
+# Extensiones donde una marca UTF-16/32 (BOM) no es normal
+EXT_BOM_RARO = {".sh", ".bash", ".py", ".md", ".json", ".js", ".ts", ".yml",
+                ".yaml", ".toml"}
+# IO_REPARSE_TAG_NAME_SURROGATE: el punto de reanalisis apunta a otra ruta
+# (enlace simbolico, union, enlace de WSL). Los de OneDrive "solo en linea" no.
+REPARSE_ENLACE = 0x20000000
+
 I = re.IGNORECASE
 
 # Nota: algunas palabras llevan un grupo vacio "(?:)" o van partidas en dos
 # cadenas. No cambia lo que detectan; evita que este archivo se marque a si
 # mismo cuando se escanea el paquete descargable.
 _SH = r"(ba|z|da|k)?sh"
+# Despues de la tuberia: sudo/env con opciones y rutas (| /usr/bin/env -S bash)
+_TUBO = r"\|\s*((\S*/)?(sudo|env)\s+(-\S+\s+|\w+=\S*\s+)*)*(\S*/)?"
 
 # --- Reglas por linea: (id, severidad, regex) --------------------------------
 REGLAS_LINEA = [
     ("curl-pipe-shell", ROJO,
-     re.compile(r"\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+(-\w+\s+)*)?" + _SH + r"\b", I)),
+     re.compile(r"\b(curl|wget)\b[^\n|]*" + _TUBO + _SH + r"\b", I)),
     ("curl-pipe-interprete", ROJO,
-     re.compile(r"\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+(-\w+\s+)*)?"
+     re.compile(r"\b(curl|wget)\b[^\n|]*" + _TUBO +
                 r"(python3?|perl|ruby|node|php|pwsh|powershell)\b", I)),
     ("curl-sustitucion", ROJO,
      re.compile(r"\b(eval|source|sh\s+-c|bash\s+-c)\b\s*[\"']?\s*\$\(\s*(curl|wget)\b|"
                 r"\b(source|" + _SH + r")\s+<\(\s*(curl|wget)\b", I)),
     ("descarga-y-ejecuta", ROJO,
      re.compile(r"\b(curl|wget)\b[^\n]*(\s-o\s*\S+|\s-O\s*\S*|>\s*\S+)[^\n]*"
-                r"(&&|;)\s*(sudo\s+)?(" + _SH + r"|python3?|node|chmod\s+\+x|\./)",
+                r"(&&|;)\s*(sudo\s+)?(\S*/)?(" + _SH + r"|python3?|node|chmod\s+\+x|\./)",
                 I)),
     ("iwr-iex", ROJO,
      re.compile(r"\b(iwr|irm|invoke-webrequest|invoke-restmethod)\b[^\n]*\|\s*"
@@ -131,7 +159,7 @@ RE_EJECUTA_LOCAL = re.compile(
     r"\bStart-(?:)Process\b|\bInvoke-(?:)Item\b|"
     r"(^|[\s;|(&])&\s*[\"']?\.{1,2}[\\/]|\bchmod\s+(u?\+x|7[0-7]{2})\b", I | re.M)
 
-RE_GIT_HOOK = re.compile(r"(^|/)\.git/hooks/[^/]+$")
+RE_GIT_HOOK = re.compile(r"(^|/)\.git/hooks/[^/]+$", I)
 RE_GIT_CONFIG_EJECUTA = re.compile(
     r"^\s*(fsmonitor|hookspath|sshcommand|editor|pager|askpass|gitproxy|"
     r"textconv|clean|smudge|process)\s*=|^\s*\w+\s*=\s*!", I | re.M)
@@ -207,14 +235,17 @@ def _truncar(texto: str) -> str:
 # --- Fuentes de archivos ------------------------------------------------------
 
 def _es_enlace(ruta):
-    """Enlace simbolico o union/punto de reanalisis de Windows."""
+    """Enlace simbolico, union de Windows u otro punto de reanalisis que apunta
+    a otra ruta. Los archivos de OneDrive "solo en linea" no cuentan."""
     if os.path.islink(ruta):
         return True
     try:
         st = os.lstat(ruta)
     except OSError:
         return False
-    return bool(getattr(st, "st_file_attributes", 0) & 0x400)  # REPARSE_POINT
+    if not getattr(st, "st_file_attributes", 0) & 0x400:  # REPARSE_POINT
+        return False
+    return bool(getattr(st, "st_reparse_tag", 0) & REPARSE_ENLACE)
 
 
 def _avisar_omitido(rel_dir, hallazgos, avisados):
@@ -247,25 +278,46 @@ def _leer_disco(ruta, rel, hallazgos):
     yield rel, datos, tam
 
 
+def _listar(ruta, rel, hallazgos):
+    try:
+        return sorted(os.listdir(ruta))
+    except OSError as e:
+        hallazgos.append(Hallazgo(rel, 1, "no-se-pudo-leer",
+                                  f"carpeta no revisada: {e}", AMARILLO))
+        return []
+
+
 def _iterar_git(ruta_git, rel_git, hallazgos):
-    config = os.path.join(ruta_git, "config")
-    if os.path.isfile(config) or os.path.islink(config):
-        yield from _leer_disco(config, rel_git + "/config", hallazgos)
-    hooks = os.path.join(ruta_git, "hooks")
-    if _es_enlace(hooks):
-        hallazgos.append(Hallazgo(rel_git + "/hooks", 1, "enlace-simbolico",
-                                  "enlace simbolico (no se sigue)", AMARILLO))
-    elif os.path.isdir(hooks):
-        for nombre in sorted(os.listdir(hooks)):
-            ruta = os.path.join(hooks, nombre)
-            if nombre.endswith(".sample") or os.path.isdir(ruta):
-                continue
-            yield from _leer_disco(ruta, f"{rel_git}/hooks/{nombre}", hallazgos)
+    # Sin distinguir mayusculas: en Windows y macOS CONFIG y Hooks valen igual.
+    for entrada in _listar(ruta_git, rel_git, hallazgos):
+        ruta = os.path.join(ruta_git, entrada)
+        rel = f"{rel_git}/{entrada}"
+        if entrada.lower() == "config":
+            if _es_enlace(ruta) or not os.path.isdir(ruta):
+                yield from _leer_disco(ruta, rel, hallazgos)
+        elif entrada.lower() == "hooks":
+            if _es_enlace(ruta):
+                hallazgos.append(Hallazgo(rel, 1, "enlace-simbolico",
+                                          "enlace simbolico (no se sigue)", AMARILLO))
+            elif os.path.isdir(ruta):
+                for nombre in _listar(ruta, rel, hallazgos):
+                    ruta_h = os.path.join(ruta, nombre)
+                    if (nombre.lower().endswith(".sample")
+                            or (os.path.isdir(ruta_h) and not _es_enlace(ruta_h))):
+                        continue
+                    yield from _leer_disco(ruta_h, f"{rel}/{nombre}", hallazgos)
 
 
 def _iterar_carpeta(raiz, hallazgos):
     avisados = set()
-    for dirpath, dirnames, filenames in os.walk(raiz, followlinks=False):
+
+    def error_al_recorrer(e):
+        rel = os.path.relpath(e.filename, raiz) if e.filename else "."
+        hallazgos.append(Hallazgo(rel.replace(os.sep, "/") + "/", 1, "no-se-pudo-leer",
+                                  f"carpeta no revisada: {e}", AMARILLO))
+
+    for dirpath, dirnames, filenames in os.walk(raiz, onerror=error_al_recorrer,
+                                                followlinks=False):
         rel_dir = os.path.relpath(dirpath, raiz).replace(os.sep, "/")
         prefijo = "" if rel_dir == "." else rel_dir + "/"
         quedan = []
@@ -274,9 +326,9 @@ def _iterar_carpeta(raiz, hallazgos):
             if _es_enlace(ruta_d):
                 hallazgos.append(Hallazgo(prefijo + d, 1, "enlace-simbolico",
                                           "enlace simbolico (no se sigue)", AMARILLO))
-            elif d in DIRS_OMITIDOS:
+            elif d.lower() in DIRS_OMITIDOS:
                 _avisar_omitido(prefijo + d, hallazgos, avisados)
-            elif d == ".git":
+            elif d.lower() == ".git":
                 yield from _iterar_git(ruta_d, prefijo + d, hallazgos)
             else:
                 quedan.append(d)
@@ -317,16 +369,17 @@ def _iterar_zip(ruta, hallazgos):
                                           "enlace simbolico dentro del zip", ROJO))
                 continue
             carpetas = partes if info.is_dir() else partes[:-1]
-            omitida = next((k for k, p in enumerate(carpetas) if p in DIRS_OMITIDOS),
+            carpetas_l = [p.lower() for p in carpetas]
+            omitida = next((k for k, p in enumerate(carpetas_l) if p in DIRS_OMITIDOS),
                            None)
             if omitida is not None:
                 _avisar_omitido("/".join(partes[:omitida + 1]), hallazgos, avisados)
                 continue
             if info.is_dir():
                 continue
-            if ".git" in carpetas:
-                k = carpetas.index(".git")
-                if not _ruta_git_revisable(partes[k + 1:]):
+            if ".git" in carpetas_l:
+                k = carpetas_l.index(".git")
+                if not _ruta_git_revisable([p.lower() for p in partes[k + 1:]]):
                     continue
             total += info.file_size
             ratio = info.file_size / max(info.compress_size, 1)
@@ -352,6 +405,18 @@ def _iterar_zip(ruta, hallazgos):
 
 def _es_binario(datos: bytes) -> bool:
     return b"\x00" in datos[:8000]
+
+
+def _firma_ejecutable(datos: bytes) -> bool:
+    # "MZ" son solo dos letras: se exige ademas algun byte nulo, como en un PE.
+    return (datos[:2] == b"MZ" and _es_binario(datos)) or datos[:4] in FIRMAS_EJECUTABLE
+
+
+def _cabecera_coincide(ext, datos: bytes) -> bool:
+    if ext not in CABECERAS_COMPRIMIDO:
+        return True
+    pos, firmas = CABECERAS_COMPRIMIDO[ext]
+    return any(datos[pos:pos + len(f)] == f for f in firmas)
 
 
 def _frontmatter(lineas):
@@ -496,6 +561,8 @@ def _analizar_texto(rel, texto, hallazgos, dominios):
     ext = os.path.splitext(base)[1]
     lineas = texto.split("\n")
     rel_l = rel.lower()
+    # .git/config: su url del remoto no es un dominio que use la skill
+    es_git_config = rel_l == ".git/config" or rel_l.endswith("/.git/config")
 
     # Reglas por linea
     for n, linea in enumerate(lineas, 1):
@@ -521,7 +588,7 @@ def _analizar_texto(rel, texto, hallazgos, dominios):
             hallazgos.append(Hallazgo(rel, n, "instala-paquetes", linea, AMARILLO))
         if ext in EXT_SCRIPT and RE_RED_SCRIPT.search(linea):
             hallazgos.append(Hallazgo(rel, n, "script-con-red", linea, AMARILLO))
-        if not base.startswith(("license", "licence", "copying")):
+        if not base.startswith(("license", "licence", "copying")) and not es_git_config:
             for m in RE_URL.finditer(linea):
                 dom = m.group(1).lower().rstrip(".")
                 if dom in DOMINIOS_IGNORADOS or dom.endswith(".example.com"):
@@ -571,7 +638,7 @@ def _analizar_texto(rel, texto, hallazgos, dominios):
                                           linea, ROJO))
                 break
 
-    if rel_l == ".git/config" or rel_l.endswith("/.git/config"):
+    if es_git_config:
         for n, linea in enumerate(lineas, 1):
             if RE_GIT_CONFIG_EJECUTA.search(linea):
                 hallazgos.append(Hallazgo(rel, n, "git-config-ejecuta", linea,
@@ -624,22 +691,34 @@ def _analizar_archivo(rel, datos, tam, hallazgos, dominios):
         hallazgos.append(Hallazgo(rel, 1, "binario-ejecutable",
                                   f"archivo {ext} ({tam} bytes)", ROJO))
         return
-    if ext in EXT_COMPRIMIDOS:
-        hallazgos.append(Hallazgo(rel, 1, "archivo-comprimido-sin-revisar",
-                                  f"archivo {ext} ({tam} bytes): su contenido no se "
-                                  "revisa", AMARILLO))
+    # Antes de mirar la extension: un .exe renombrado a .zip o .png sigue
+    # siendo un ejecutable.
+    if _firma_ejecutable(datos):
+        hallazgos.append(Hallazgo(rel, 1, "binario-disfrazado",
+                                  f"cabecera de ejecutable con extension "
+                                  f"{ext or '(ninguna)'} ({tam} bytes)", ROJO))
         return
-    codificacion = "utf-8"
+    if ext in EXT_COMPRIMIDOS:
+        if _cabecera_coincide(ext, datos):
+            hallazgos.append(Hallazgo(rel, 1, "archivo-comprimido-sin-revisar",
+                                      f"archivo {ext} ({tam} bytes): su contenido no "
+                                      "se revisa", AMARILLO))
+            return
+        # No es lo que dice ser: se avisa y se revisa como cualquier archivo.
+        hallazgos.append(Hallazgo(rel, 1, "cabecera-no-coincide",
+                                  f"archivo {ext} cuya cabecera no es de {ext}",
+                                  AMARILLO))
+    if ext in EXT_WSH:
+        hallazgos.append(Hallazgo(rel, 1, "script-windows-host",
+                                  f"archivo {ext}: se ejecuta con doble clic en Windows",
+                                  AMARILLO))
+    bom, largo_bom = None, 0
     if datos[:4] in (b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff"):
-        codificacion = "utf-32"
+        bom, largo_bom = "utf-32", 4
     elif datos[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        codificacion = "utf-16"   # PowerShell y cmd leen UTF-16 con BOM
-    if codificacion == "utf-8" and _es_binario(datos):
-        if datos[:2] == b"MZ" or datos[:4] == b"\x7fELF" or datos[:4] in (
-                b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"):
-            hallazgos.append(Hallazgo(rel, 1, "binario-ejecutable",
-                                      f"cabecera de ejecutable ({tam} bytes)", ROJO))
-        elif ext in EXT_SCRIPT or ext in (".md", ".json"):
+        bom, largo_bom = "utf-16", 2   # PowerShell y cmd leen UTF-16 con BOM
+    if bom is None and _es_binario(datos):
+        if ext in EXT_SCRIPT or ext in (".md", ".json"):
             hallazgos.append(Hallazgo(rel, 1, "script-no-legible",
                                       f"archivo {ext} con bytes nulos: no se pudo "
                                       "leer como texto", AMARILLO))
@@ -649,9 +728,25 @@ def _analizar_archivo(rel, datos, tam, hallazgos, dominios):
                                   f"{tam} bytes, solo se revisaron los primeros "
                                   f"{MAX_ARCHIVO}", AMARILLO))
         datos = datos[:MAX_ARCHIVO]
-    texto = datos.decode(codificacion, errors="replace").lstrip("﻿")
-    texto = texto.replace("\r\n", "\n").replace("\r", "\n")
-    _analizar_texto(rel, texto, hallazgos, dominios)
+    if bom is None:
+        vistas = [datos.decode("utf-8", errors="replace")]
+    else:
+        # Una marca BOM falsa no debe esconder nada: bash ignora la marca y
+        # ejecuta el resto como texto. Se revisan las dos lecturas: la que
+        # indica la marca y la UTF-8 (sin bytes nulos) del resto del archivo.
+        segun_bom = datos.decode(bom, errors="replace")
+        dudosa = (tam % largo_bom != 0
+                  or segun_bom.count("\ufffd") > max(2, len(segun_bom) // 100))
+        if ext in EXT_BOM_RARO or dudosa:
+            hallazgos.append(Hallazgo(rel, 1, "bom-inesperado",
+                                      f"archivo {ext or '(sin extension)'} con marca "
+                                      f"{bom.upper()}: se revisa tambien como UTF-8",
+                                      AMARILLO))
+        vistas = [segun_bom, datos[largo_bom:].replace(b"\x00", b"").decode(
+            "utf-8", errors="replace")]
+    for texto in vistas:
+        texto = texto.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+        _analizar_texto(rel, texto, hallazgos, dominios)
 
 
 def escanear(ruta, excluir=()):
