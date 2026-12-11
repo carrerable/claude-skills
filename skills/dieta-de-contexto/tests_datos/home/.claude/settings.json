@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "servidor-uno": { "command": "node", "args": ["uno.js"] },
+    "servidor-dos": { "command": "node", "args": ["dos.js"] }
+  }
+}

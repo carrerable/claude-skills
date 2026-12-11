@@ -1,0 +1,20 @@
+{
+  "skill": "dieta-de-contexto",
+  "debe": [
+    "Se me acaba el límite de Claude Code muy rápido, ¿qué está gastando tanto?",
+    "Claude Code gasta muchos tokens apenas abro una sesión, ayúdame a ver por qué",
+    "Siento que Claude Code va lento al arrancar, creo que carga demasiado contexto",
+    "Quiero reducir el contexto que se carga al inicio en mis proyectos",
+    "My context window fills up too fast, can you check my token usage at startup?",
+    "Mi CLAUDE.md y mis skills deben estar pesando mucho, mídelos y dime qué recortar",
+    "¿Cuántos tokens consumen mis servidores MCP y mis skills antes de escribir nada?"
+  ],
+  "no_debe": [
+    "Pule este prompt que escribí con faltas: «aserme un login pa mi app»",
+    "Quita el tono de IA de este texto en español para que suene natural",
+    "Arregla el bug donde el botón de guardar no hace nada",
+    "¿Cuánto cuesta usar la API de Claude por millón de tokens?",
+    "Resume este artículo en tres líneas",
+    "Escribe un CLAUDE.md nuevo para mi proyecto de tienda en línea"
+  ]
+}
