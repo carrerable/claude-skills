@@ -142,7 +142,7 @@ def _buscar_verify(datos):
         carpeta = os.path.abspath(inicio)
         while True:
             clave = os.path.normcase(carpeta)
-            if clave == home or clave in vistas:
+            if clave in (home, os.path.normcase(os.path.join(home, ".claude"))) or clave in vistas:
                 break
             vistas.add(clave)
             comando = leer_comando_verify(carpeta)
