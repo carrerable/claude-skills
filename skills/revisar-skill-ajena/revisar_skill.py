@@ -718,7 +718,7 @@ def _analizar_archivo(rel, datos, tam, hallazgos, dominios):
     elif datos[:2] in (b"\xff\xfe", b"\xfe\xff"):
         bom, largo_bom = "utf-16", 2   # PowerShell y cmd leen UTF-16 con BOM
     if bom is None and _es_binario(datos):
-        if ext in EXT_SCRIPT or ext in (".md", ".json"):
+        if ext in EXT_SCRIPT or ext in (".md", ".json", "") or datos[:2] == b"#!":
             hallazgos.append(Hallazgo(rel, 1, "script-no-legible",
                                       f"archivo {ext} con bytes nulos: no se pudo "
                                       "leer como texto", AMARILLO))
