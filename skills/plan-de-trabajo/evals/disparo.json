@@ -1,0 +1,19 @@
+{
+  "skill": "plan-de-trabajo",
+  "debe": [
+    "Tengo un bug raro en el login, ¿cómo lo arreglamos? Quiero ver opciones antes de tocar nada",
+    "¿Qué opciones hay para migrar mi app de SQLite a Postgres?",
+    "Hazme un plan de trabajo para rehacer el módulo de pagos",
+    "Antes de ejecutar este cambio grande, investiga la causa y dime qué hacemos",
+    "/plan-de-trabajo reducir el tiempo de carga de la página de inicio",
+    "How should we fix our slow build? Compare a few options and give me a plan",
+    "Qué hacemos con la caché que se desincroniza, dame pros y contras"
+  ],
+  "no_debe": [
+    "Cambia el color del botón de azul a verde",
+    "¿Qué hace la función calcular_total en utils.py?",
+    "Pule este prompt, tiene faltas de ortografía",
+    "Revisa mi plan con otros ojos y dime si tiene fallos",
+    "Ponme un sonido cuando Claude termine de trabajar"
+  ]
+}

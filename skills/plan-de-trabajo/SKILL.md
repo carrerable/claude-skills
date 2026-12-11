@@ -1,6 +1,6 @@
 ---
 name: plan-de-trabajo
-description: Ante un problema, decisión o cambio no trivial, investiga primero la causa raíz, compara 2-3 opciones con pros y contras, recomienda una con su porqué y, al aprobarse, entrega un plan de trabajo paso a paso que un ejecutor sencillo puede seguir sin interpretar nada. Úsala cuando el usuario pida «cómo resolvemos esto», «qué opciones hay», «cómo lo arreglamos», escriba /plan-de-trabajo, o antes de ejecutar un cambio grande.
+description: Ante un problema, bug o cambio no trivial, investiga la causa, compara 2-3 opciones con pros y contras, recomienda una y entrega el plan. Úsala con «qué opciones hay», «qué hacemos con», «cómo lo arreglamos», «hazme un plan» o /plan-de-trabajo.
 ---
 
 # Plan de trabajo
@@ -14,6 +14,24 @@ Regla de oro: **siempre orientada a resolver el problema real, no a describirlo.
 - Petición trivial o de una sola acción obvia: ejecútala directo.
 - Pregunta de información pura (¿qué hace X?, ¿dónde está Y?): respóndela directo.
 - **El usuario ya trae la opción decidida** y solo falta el plan detallado: salta los pasos 2 a 5 y ve directo al paso 6, usando su opción tal cual.
+
+## Fase 0: spec primero (solo encargos grandes)
+
+Si el encargo es grande (más de un día de trabajo, varias piezas o un proyecto nuevo), **antes del paso 1** escribe una spec en `docs/specs/AAAA-MM-DD-<tema>.md` (si no existe `docs/specs/`, pregunta dónde guardarla; no la crees sin avisar). Debe llevar:
+- **Objetivo:** qué se logra y por qué.
+- **Para quién:** quién lo usa o recibe el resultado.
+- **Requisitos verificables:** cada uno con una forma concreta de comprobarlo.
+- **Fuera de alcance:** lo que no se hace.
+
+Pide al usuario que la apruebe y continúa con los pasos de abajo. El plan final **cita la spec** (ruta) en su sección Contexto. Si el encargo es chico, sáltate esta fase.
+
+## Contexto limpio entre fases
+
+Un encargo grande se hace por fases, y la conversación se llena de ruido. Para no arrastrarlo:
+1. **El plan vive en un archivo**, no solo en el chat.
+2. **Al terminar cada fase,** actualiza la sección Registro del plan (qué se hizo, comandos y resultados, qué queda).
+3. **Sugiere `/clear`** al usuario antes de empezar la fase siguiente.
+4. **Para retomar,** lee solo el archivo del plan y la sección del paso que sigue, no todo el historial.
 
 ## Pasos
 
@@ -134,3 +152,8 @@ Opción 2: Añadir una caché de resultados
 - `pulir-prompt`: aclara la petición antes de planificar.
 - `investigar`: aporta opiniones y comparativas externas en el paso 2.
 - `buscar-codigo-github`: comprueba si la solución ya existe.
+
+## Cambios
+
+- **v2 (2026-12):** Fase 0 spec primero; contexto limpio entre fases. Todo lo anterior se conserva igual.
+- **v1:** versión inicial (investigar, causa raíz, 2-3 opciones, recomendación y plan de 9 secciones).
