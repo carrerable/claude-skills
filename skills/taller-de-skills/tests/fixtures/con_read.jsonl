@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","skills":["mi-skill"],"plugins":[],"mcp_servers":[]}
+basura que no es json
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"C:\\Users\\x\\proyecto\\.claude\\skills\\mi-skill\\SKILL.md"}}]}}
+{"type":"result","stop_reason":"tool_use"}

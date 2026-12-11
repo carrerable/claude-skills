@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","skills":["mi-skill","debug"],"plugins":[{"name":"cc-plugin-verbs","path":"builtin"}],"mcp_servers":[]}
+{"type":"assistant","message":{"content":[{"type":"thinking","thinking":""}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Skill","input":{"skill":"mi-skill"}}]}}
+{"type":"result","stop_reason":"tool_use"}

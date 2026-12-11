@@ -1,0 +1,19 @@
+{
+  "debe": [
+    "quiero crear una skill para que Claude me resuma mis correos cada mañana",
+    "mi skill no se activa, escribo la frase y Claude ni la usa, que pasa?",
+    "revisa mi skill a ver si esta bien escrita antes de subirla",
+    "can you help me create a skill for Claude Code that writes commit messages?",
+    "my skill is not triggering even though the description looks right",
+    "como pruebo si mi skill se activa con las frases que le puse",
+    "hice una skill en Windows y Claude no la detecta, sera por el BOM o algo del nombre?"
+  ],
+  "no_debe": [
+    "arreglame el login de mi app que a veces truena",
+    "escribe un correo para mi jefe pidiendo vacaciones",
+    "pule este prompt: haz una pagina bonita pa mi negocio",
+    "explicame que es un hook de Claude Code",
+    "revisa la seguridad de este zip que me mando un cliente",
+    "como hago un grafico de barras en Python con matplotlib"
+  ]
+}
