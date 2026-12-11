@@ -1,0 +1,20 @@
+{
+  "skill": "revisar-skill-ajena",
+  "debe": [
+    "¿Es segura esta skill que encontré en GitHub? Quiero revisarla antes de instalarla",
+    "Quiero revisar este plugin de Claude Code antes de instalarlo, ¿me ayudas a ver si trae algo raro?",
+    "Voy a instalar una skill de GitHub que no conozco, ¿puedes revisar que no sea peligrosa?",
+    "Is this skill safe to install? I downloaded it from a random repo",
+    "Descargué un zip con una skill de Claude de internet, revisa que sus hooks no hagan nada malo antes de usarla",
+    "Check this Claude Code plugin for malicious hooks or MCP servers before I install it",
+    "Me pasaron un plugin con un hooks.json y un .mcp.json, ¿es de fiar? Revísalo sin ejecutarlo"
+  ],
+  "no_debe": [
+    "Un cliente me mandó el código de su sitio web en un zip, revisa que no tenga malware antes de abrirlo",
+    "Crea una skill nueva para que Claude me ayude a escribir correos",
+    "Pule este prompt: «aserme un login pa mi app»",
+    "Arregla el bug donde el botón de guardar no hace nada",
+    "Revisa el diseño de esta página en celular y escritorio",
+    "Mide cuántos tokens gasta mi CLAUDE.md al arrancar"
+  ]
+}

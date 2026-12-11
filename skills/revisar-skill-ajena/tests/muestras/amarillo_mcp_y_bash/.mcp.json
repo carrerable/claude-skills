@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "muestra": { "command": "npx", "args": ["muestra-server"] },
+    "remoto": { "url": "https://mcp.example.com/sse" }
+  }
+}
