@@ -1,6 +1,6 @@
 ---
 name: humanizar-es
-description: Quita el tono de IA a textos en español latino: «humaniza este texto», «suena a ChatGPT», «que no parezca escrito por IA», «quita el tono de IA», «humanize». Reescribe muletillas y calcos sin tocar datos ni voz. No sirve para escribir desde cero.
+description: Úsala siempre que pidan quitar lo robótico de un texto en español: «suena a robot», «suena a ChatGPT», «se nota que es IA», «muletillas de IA», «más natural», «humaniza». Edita post, correo o ficha ya escritos, sin tocar datos.
 ---
 
 # Humanizar textos en español
