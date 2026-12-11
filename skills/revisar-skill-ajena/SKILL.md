@@ -19,7 +19,7 @@ Una skill o plugin de internet puede traer hooks que se ejecutan solos, servidor
 ## Pasos
 
 1. **Descarga a cuarentena sin ejecutar.**
-   - Repo de GitHub: `git clone --depth 1 --no-checkout <url> <carpeta>` y luego `git -C <carpeta> -c core.hooksPath=/dev/null checkout` (en Windows usa `-c core.hooksPath=NUL`). Así no corre ningún hook de git ni filtro.
+   - Repo de GitHub: `git -c protocol.allow=never -c protocol.https.allow=always clone --depth 1 --no-checkout <url> <carpeta>` y luego `git -C <carpeta> -c core.hooksPath=/dev/null checkout` (en Windows usa `-c core.hooksPath=NUL`). Así no corre ningún hook de git ni filtro.
    - Zip: descárgalo con tu navegador o `curl -L -o x.zip <url>`; el escáner lo lee sin extraerlo.
    - Carpeta local: úsala tal cual, sin abrirla en un editor.
 
@@ -37,7 +37,7 @@ Una skill o plugin de internet puede traer hooks que se ejecutan solos, servidor
 4. **Explica en llano** qué hace cada script y cada hook: qué comando corre, cuándo, qué toca (archivos, red, claves) y por qué importa. Sin jerga.
 
 5. **Da el semáforo final y qué hacer:**
-   - **VERDE:** puedes instalarla copiando la carpeta a `~/.claude/skills/` (o instalando el plugin). Recuerda que VERDE no es garantía.
+   - **VERDE:** puedes instalarla copiando la carpeta a `~/.claude/skills/` (o instalando el plugin). Recuerda que VERDE no es garantía. Si era un zip, extráelo a una carpeta nueva y vacía con `python -m zipfile -e <zip> <carpeta-nueva>` y no uses otra herramienta.
    - **AMARILLO:** decide tú. Muestra los motivos uno por uno (hooks, MCP, Bash libre, dominios, instalaciones) y pregunta si los aceptas. Si instala, sugiere quitar o acotar lo que no necesites.
    - **ROJO:** no la instales. Di exactamente qué patrón la puso en rojo. Si es código de un cliente o de un proyecto entero (no una skill), usa `/revisar-proyecto`.
 
@@ -45,6 +45,6 @@ Una skill o plugin de internet puede traer hooks que se ejecutan solos, servidor
 
 ## Qué marca el escáner
 
-- **ROJO:** descarga de internet canalizada directo a la shell (con tubería hacia sh, bash o Invoke-Expression), PowerShell codificado, base64 decodificado y ejecutado, `runOn: folderOpen` en `.vscode/tasks.json`, escritura en `~/.claude/settings.json`, `.bashrc`, perfil de PowerShell o Startup, lectura de secretos (`.env`, `.ssh`, cookies) junto con envío por red, ejecutables (`.exe .dll .so .dylib .scr`) y `.bat` que descargan, rutas `..` o zip bomba.
-- **AMARILLO:** hooks declarados, servidores MCP, LSP, monitores, `bin/`, `allowed-tools` con Bash sin restricción, dominios externos, scripts con red, ofuscación, instalaciones de paquetes y scripts `postinstall`.
+- **ROJO:** descarga de internet canalizada directo a la shell o a un intérprete (tubería, sustitución de comando, o descargar a un archivo y ejecutarlo), PowerShell codificado, base64 o datos comprimidos decodificados y ejecutados, `runOn: folderOpen` en `.vscode/tasks.json`, escritura en `~/.claude/settings.json`, `.bashrc`, perfil de PowerShell o Startup, tareas programadas, servicios o arranque automático del sistema en scripts y `.md`, lectura de secretos (`.env`, `.ssh`, cookies) junto con envío por red, ejecutables (`.exe .dll .so .dylib .scr .msi .com .pif .cpl .lnk .jar`), `.bat`/`.cmd` que descargan, hooks de git activos, settings de Claude con permisos peligrosos, rutas `..`, enlaces simbólicos en zips, zip bomba o zips con más de 10.000 entradas.
+- **AMARILLO:** hooks declarados, servidores MCP, LSP, monitores, `bin/`, `allowed-tools` con Bash sin restricción o acotado a un intérprete o a red, dominios externos, scripts con red, ofuscación, instalaciones de paquetes y scripts `postinstall`, carpetas no revisadas (`node_modules/`, `__pycache__/`), archivos comprimidos dentro, scripts que no se pueden leer como texto y un `settings.json` de Claude incluido.
 - **VERDE:** nada de lo anterior.
