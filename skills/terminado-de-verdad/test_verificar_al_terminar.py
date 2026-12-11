@@ -152,6 +152,33 @@ class TestHook(Base):
         self.assertEqual(self.ejecutar()["decision"], "block")
 
 
+    def test_ruta_con_acentos_en_utf8_crudo(self):
+        sub = os.path.join(self.carpeta, "José Núñez")
+        os.makedirs(sub)
+        with open(os.path.join(sub, "CLAUDE.md"), "w", encoding="utf-8") as f:
+            f.write(f"verify: {VERIFY}\n")
+        self.escribir([usuario("x"), editar()])
+        entrada = json.dumps(
+            {"transcript_path": self.transcript, "cwd": sub}, ensure_ascii=False
+        ).encode("utf-8")
+        p = subprocess.run([sys.executable, "-B", HOOK], input=entrada, capture_output=True)
+        self.assertEqual(json.loads(p.stdout)["decision"], "block")
+
+    def test_claude_md_en_carpeta_padre_bloquea(self):
+        sub = os.path.join(self.carpeta, "app", "src")
+        os.makedirs(sub)
+        self.escribir([usuario("x"), editar()])
+        r = self.ejecutar({"cwd": sub})
+        self.assertEqual(r["decision"], "block")
+
+    def test_sin_claude_md_hasta_la_raiz_no_bloquea(self):
+        os.remove(os.path.join(self.carpeta, "CLAUDE.md"))
+        sub = os.path.join(self.carpeta, "app", "src")
+        os.makedirs(sub)
+        self.escribir([usuario("x"), editar()])
+        self.assertIsNone(self.ejecutar({"cwd": sub}))
+
+
 class TestLeerVerify(Base):
     def setUp(self):
         super().setUp()

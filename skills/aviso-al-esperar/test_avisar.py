@@ -63,6 +63,11 @@ class TestEntrada(unittest.TestCase):
         for t in ("", "   ", "{no json", "[1,2]", "null", None):
             self.assertEqual(avisar.leer_evento(t), {})
 
+    def test_leer_stdin_utf8_aunque_la_consola_sea_cp1252(self):
+        crudo = io.TextIOWrapper(io.BytesIO('{"message":"Atención"}'.encode("utf-8")), encoding="cp1252")
+        with mock.patch.object(sys, "stdin", crudo):
+            self.assertEqual(avisar._leer_stdin(), '{"message":"Atención"}')
+
     def test_mensajes(self):
         self.assertEqual(avisar.mensaje_para({"hook_event_name": "Stop"}), "Terminó")
         self.assertEqual(avisar.mensaje_para({"hook_event_name": "Notification"}), "Te está esperando")

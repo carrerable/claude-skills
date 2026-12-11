@@ -20,22 +20,21 @@ Instala un hook de Claude Code que suena y muestra una notificación cuando Clau
 3. **Arma el cambio.** Lee el `settings.json` elegido (si no existe, parte de `{}`). Por cada evento elegido añade esta entrada dentro de `hooks.<Evento>`, **agregándola** a la lista existente, nunca reemplazándola:
 
    ```json
-   {"matcher": "", "hooks": [{"type": "command", "command": "python \"RUTA/avisar.py\""}]}
+   {"matcher": "", "hooks": [{"type": "command", "command": "python \"RUTA/avisar.py\"", "timeout": 10}]}
    ```
 
-   En macOS y Linux usa `python3` si `python` no existe. Si ya hay una entrada con el mismo comando, no la dupliques.
+   En macOS y Linux usa `python3` si `python` no existe. No uses variables de Windows con porcentaje: la shell de los hooks no las expande; usa `$HOME`. Si ya hay una entrada con el mismo comando, no la dupliques.
 
 4. **Muestra el diff** (antes y después, solo lo que cambia) y pregunta: «¿Lo aplico?». Sin un sí claro, no escribas nada.
 
 5. **Aplica con respaldo.** Antes de escribir, copia el archivo a `settings.json.bak` (si ya existe, usa `.bak2`, `.bak3`…; nunca sobrescribas un respaldo). Escribe el JSON completo y válido, en UTF-8 sin BOM, conservando todo lo demás. Vuelve a leerlo para confirmar que es JSON válido; si no, restaura el `.bak`.
 
-6. **Pruébalo.** Corre:
+6. **Pruébalo.** Corre (una sola vez; suena en la PC):
 
-   ```
-   echo {"hook_event_name":"Notification","message":"Prueba"} | python RUTA/avisar.py
-   ```
+   - PowerShell: `'{"hook_event_name":"Notification","message":"Prueba"}' | python "RUTA/avisar.py"`
+   - Git Bash / macOS / Linux: `echo '{"hook_event_name":"Notification","message":"Prueba"}' | python3 "RUTA/avisar.py"` (en Git Bash de Windows, `python`).
 
-   (en macOS/Linux, con comillas simples). Debe salir sin error y en menos de un segundo; sonido y notificación llegan al instante. Pregunta si los oyó/vio. Los hooks se leen al abrir la sesión: dile que revise con `/hooks` o abra una sesión nueva.
+   Debe salir sin error; el sonido y la notificación llegan en un par de segundos. Pregunta si los oyó/vio. Los hooks se leen al abrir la sesión: dile que revise con `/hooks` o abra una sesión nueva.
 
 7. **Cómo quitarlo:** borra la entrada de `avisar.py` en `settings.json` (o restaura el `.bak`) y, si quiere, el script. Ofrécete a hacerlo con el mismo diff y confirmación.
 

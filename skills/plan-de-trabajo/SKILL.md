@@ -13,7 +13,7 @@ Regla de oro: **siempre orientada a resolver el problema real, no a describirlo.
 
 - Petición trivial o de una sola acción obvia: ejecútala directo.
 - Pregunta de información pura (¿qué hace X?, ¿dónde está Y?): respóndela directo.
-- **El usuario ya trae la opción decidida** y solo falta el plan detallado: salta los pasos 2 a 5 y ve directo al paso 6, usando su opción tal cual.
+- **El usuario ya trae la opción decidida** y solo falta el plan detallado: salta los pasos 2 a 5 y ve directo al paso 6, usando su opción tal cual. La Fase 0 aplica igual si el encargo es grande.
 
 ## Fase 0: spec primero (solo encargos grandes)
 

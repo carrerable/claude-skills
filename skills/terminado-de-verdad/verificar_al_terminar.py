@@ -127,12 +127,41 @@ def leer_transcript(ruta):
     return entradas
 
 
+def _buscar_verify(datos):
+    """Busca `verify:` subiendo por los padres de cada carpeta candidata.
+
+    Candidatas: CLAUDE_PROJECT_DIR, cwd del evento y os.getcwd(). Para al
+    encontrar comando, tras una carpeta con .git, en la raíz del disco o antes
+    de leer la carpeta personal del usuario.
+    """
+    home = os.path.normcase(os.path.abspath(os.path.expanduser("~")))
+    vistas = set()
+    for inicio in (os.environ.get("CLAUDE_PROJECT_DIR"), datos.get("cwd"), os.getcwd()):
+        if not inicio or not isinstance(inicio, str):
+            continue
+        carpeta = os.path.abspath(inicio)
+        while True:
+            clave = os.path.normcase(carpeta)
+            if clave == home or clave in vistas:
+                break
+            vistas.add(clave)
+            comando = leer_comando_verify(carpeta)
+            if comando:
+                return comando
+            if os.path.exists(os.path.join(carpeta, ".git")):
+                break
+            padre = os.path.dirname(carpeta)
+            if padre == carpeta:
+                break
+            carpeta = padre
+    return None
+
+
 def decidir(datos):
     """Devuelve el dict de bloqueo o None. Puede lanzar excepciones (main las traga)."""
     if not isinstance(datos, dict) or datos.get("stop_hook_active"):
         return None
-    carpeta = datos.get("cwd") or os.getcwd()
-    comando = leer_comando_verify(carpeta)
+    comando = _buscar_verify(datos)
     if not comando:
         return None
     ruta = datos.get("transcript_path")
@@ -152,7 +181,7 @@ def decidir(datos):
 
 def main():
     try:
-        datos = json.loads(sys.stdin.read() or "{}")
+        datos = json.loads(sys.stdin.buffer.read().decode("utf-8-sig", errors="replace") or "{}")
         resultado = decidir(datos)
         if resultado:
             sys.stdout.write(json.dumps(resultado))

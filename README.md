@@ -35,6 +35,7 @@ Instalación extra de algunas skills:
 
 - `pulir-prompt` → `plan-de-trabajo` → `buscar-codigo-github`: primero se aclara la petición, luego se decide cómo resolverla y, antes de programar, se comprueba si ya existe algo hecho.
 - `plan-de-trabajo` usa `investigar` (opiniones y comparativas en foros) como apoyo opcional; funciona sin ella.
+- `plan-de-trabajo` v2 (2026-12): añade «Fase 0: spec primero» y el corte de contexto entre fases; lo anterior no cambia.
 - `revisar-ui` y `revisar-proyecto` son independientes: la primera revisa interfaces, la segunda revisa código ajeno antes de abrirlo.
 
 ## Extras

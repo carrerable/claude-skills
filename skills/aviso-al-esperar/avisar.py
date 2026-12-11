@@ -126,6 +126,10 @@ def lanzar(cmds):
             pass
 
 
+def _leer_stdin():
+    return sys.stdin.buffer.read().decode("utf-8", errors="replace")
+
+
 def principal(argv=None, entrada=None, ahora=None):
     try:
         ap = argparse.ArgumentParser(add_help=False)
@@ -134,7 +138,7 @@ def principal(argv=None, entrada=None, ahora=None):
         args, _ = ap.parse_known_args(argv)
         if entrada is None:
             try:
-                entrada = sys.stdin.read()
+                entrada = _leer_stdin()
             except Exception:
                 entrada = ""
         evento = leer_evento(entrada)

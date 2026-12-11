@@ -29,10 +29,10 @@ Windows:
 {
   "hooks": {
     "Notification": [
-      {"matcher": "", "hooks": [{"type": "command", "command": "python \"C:/Users/TU_USUARIO/.claude/hooks/avisar.py\""}]}
+      {"matcher": "", "hooks": [{"type": "command", "command": "python \"$HOME/.claude/hooks/avisar.py\"", "timeout": 10}]}
     ],
     "Stop": [
-      {"matcher": "", "hooks": [{"type": "command", "command": "python \"C:/Users/TU_USUARIO/.claude/hooks/avisar.py\" --solo-sonido"}]}
+      {"matcher": "", "hooks": [{"type": "command", "command": "python \"$HOME/.claude/hooks/avisar.py\" --solo-sonido", "timeout": 10}]}
     ]
   }
 }
@@ -44,10 +44,10 @@ macOS / Linux:
 {
   "hooks": {
     "Notification": [
-      {"matcher": "", "hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/hooks/avisar.py\""}]}
+      {"matcher": "", "hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/hooks/avisar.py\"", "timeout": 10}]}
     ],
     "Stop": [
-      {"matcher": "", "hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/hooks/avisar.py\" --silencio-de 22:00-07:00"}]}
+      {"matcher": "", "hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/hooks/avisar.py\" --silencio-de 22:00-07:00", "timeout": 10}]}
     ]
   }
 }
@@ -65,4 +65,5 @@ Borra las entradas de `avisar.py` en `settings.json` (o restaura el `settings.js
 - «No molestar» o el Asistente de concentración pueden ocultar la notificación.
 - Con `Stop`, avisa en cada respuesta terminada.
 - Sesiones remotas (SSH): el sonido sale donde corre Claude, no donde estás.
+- En Windows 11 con PowerShell 5.1 se comprobó que la notificación se ejecuta sin error; no se pudo comprobar que se escuche el sonido.
 - No se pudo comprobar el sonido en macOS ni Linux en esta versión; las pruebas verifican la elección de comandos, no el audio.

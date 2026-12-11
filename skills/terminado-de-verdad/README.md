@@ -32,7 +32,8 @@ Windows:
         "hooks": [
           {
             "type": "command",
-            "command": "python \"%USERPROFILE%\\.claude\\skills\\terminado-de-verdad\\verificar_al_terminar.py\""
+            "command": "python \"$HOME/.claude/skills/terminado-de-verdad/verificar_al_terminar.py\"",
+            "timeout": 30
           }
         ]
       }
@@ -51,7 +52,8 @@ macOS / Linux:
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$HOME/.claude/skills/terminado-de-verdad/verificar_al_terminar.py\""
+            "command": "python3 \"$HOME/.claude/skills/terminado-de-verdad/verificar_al_terminar.py\"",
+            "timeout": 30
           }
         ]
       }

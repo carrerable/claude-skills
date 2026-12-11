@@ -32,8 +32,9 @@ Claude a veces dice «listo» sin haber corrido los tests. Esta skill hace dos c
 5. **Muestra el diff** (antes y después) y pide confirmación. Sin sí claro, no escribas.
 6. Haz copia `settings.json.bak` (o `.bak2`…), escribe el archivo en UTF-8 sin BOM y vuelve a leerlo para comprobar que sigue siendo JSON válido.
 7. El comando del hook, según sistema:
-   - Windows: `python "%USERPROFILE%\.claude\skills\terminado-de-verdad\verificar_al_terminar.py"`
+   - Windows (Git Bash o PowerShell): `python "$HOME/.claude/skills/terminado-de-verdad/verificar_al_terminar.py"` (la shell de los hooks no expande las variables de Windows con porcentaje; usa `$HOME`)
    - macOS / Linux: `python3 "$HOME/.claude/skills/terminado-de-verdad/verificar_al_terminar.py"`
+   - En ambos casos añade `"timeout": 30` junto a `"type": "command"`.
 8. Explica cómo se apaga: quitar ese elemento de `hooks.Stop` o restaurar el `.bak`.
 
 ## Qué hace el hook (dilo al usuario)
