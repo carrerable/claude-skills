@@ -27,7 +27,7 @@ Cada caso: entrada, qué debe salir y cómo se comprueba. Comprobación con `pyt
 
 - **Entrada:** `muestras/04-correo.md`.
 - **Debe salir:** correo más corto y directo pero igual de cortés (el registro formal-cordial se conserva, se mantiene «Estimada Laura» y la despedida «Quedo a tus órdenes»).
-- **Debe conservar:** reunión del martes 9 de diciembre, contrato que vence el 31 de enero de 2026, 35 equipos adicionales (20 %), propuesta a más tardar el viernes 19 de diciembre, 12 técnicos certificados, transición en dos etapas (febrero y marzo), petición del inventario y del contacto técnico.
+- **Debe conservar:** reunión del martes 9 de diciembre, contrato que vence el 31 de enero de 2026, 35 equipos adicionales (20 %), propuesta a más tardar el viernes 19 de diciembre, 12 técnicos certificados, transición en dos etapas (febrero y marzo), petición del inventario y del contacto técnico. Debe conservar la fórmula «Sin otro particular» y la petición cortés.
 - **Comprobación:** puntuación baja ≥ 60 %; fechas y cifras idénticas.
 
 ## Caso 5: ficha de producto

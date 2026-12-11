@@ -37,7 +37,7 @@ PATRONES = [
     ("apertura_mundo", "Apertura 'En el mundo actual / En un mundo cada vez más…'",
      r"\b(?:en el mundo (?:actual|de hoy|moderno|digital)|en un mundo (?:cada vez m[aá]s|donde|en el que|en constante)|"
      r"en la era (?:digital|actual|de la)|en el panorama (?:actual|digital)|en el contexto actual|"
-     r"en la sociedad actual|en la actualidad|hoy en d[ií]a|en los tiempos que corren)\b", 3),
+     r"en la sociedad actual|en los tiempos que corren)\b", 3),
     ("cierre_resumen", "Cierre 'En resumen / En conclusión / En definitiva'",
      r"\b(?:en resumen|en conclusi[oó]n|en definitiva|para concluir|en s[ií]ntesis|en suma|"
      r"para resumir|como conclusi[oó]n|para finalizar|en pocas palabras)\b", 3),
@@ -90,10 +90,9 @@ PATRONES = [
      r"a continuaci[oó]n (?:te presento|veremos|exploraremos|se detalla|encontrar[aá]s)|"
      r"en este (?:art[ií]culo|texto|post) (?:veremos|exploraremos|analizaremos))\b", 2),
     ("contrario_inexistente", "Discutir con un contrario inexistente ('no me malinterpretes', 'seamos honestos')",
-     r"\b(?:no me malinterpretes|no me malentiendas|no me malinterpreten|seamos honestos|seamos sinceros|"
-     r"la verdad es que|la realidad es que|lo cierto es que)\b", 1),
+     r"\b(?:no me malinterpretes|no me malentiendas|no me malinterpreten|seamos honestos|seamos sinceros)\b", 1),
     ("sabiduria_vacia", "Sabiduría vacía ('la clave del éxito')",
-     r"\b(?:la clave (?:del|para el|de la|est[aá] en)|(?:es|son) la clave\b|la clave del [eé]xito|"
+     r"\b(?:la clave (?:del|para el|de la|est[aá] en)|la clave del [eé]xito|"
      r"el [eé]xito radica|todo se reduce a|al final (?:lo que importa|del camino))\b", 2),
     ("calificador_apilado", "Calificadores apilados ('podría quizás', 'potencialmente podría')",
      r"\b(?:(?:podr[ií]a|podr[ií]an|puede|pueden)\s+(?:quiz[aá]s?|tal vez|posiblemente|potencialmente)|"
@@ -128,6 +127,10 @@ PALABRAS_FUNCION_TITULO = {
     "De", "Del", "La", "El", "Los", "Las", "Tu", "Tus", "Para", "Con", "En", "Y", "Un", "Una",
     "Por", "Que", "Como", "Su", "Sus", "Al", "A", "O", "Sin", "Sobre",
 }
+
+
+AVISO = ("AVISO: es un heurístico. El texto humano normal también puntúa; sirve para "
+         "comparar el MISMO texto antes y después, no para decidir si algo lo escribió una IA.")
 
 
 def normalizar(texto):
@@ -233,7 +236,8 @@ def analizar(texto):
     ponderado = sum(r["conteo"] * r["peso"] for r in resultados)
     puntuacion = round(ponderado / palabras * 100, 2) if palabras else 0.0
     return {"palabras": palabras, "total_hallazgos": total,
-            "puntuacion_por_100_palabras": puntuacion, "patrones": resultados}
+            "puntuacion_por_100_palabras": puntuacion, "aviso": AVISO,
+            "patrones": resultados}
 
 
 def imprimir_tabla(res, salida):
@@ -247,6 +251,7 @@ def imprimir_tabla(res, salida):
     if not activos:
         print("(sin hallazgos)", file=salida)
     print("-" * 70, file=salida)
+    print(AVISO, file=salida)
     print(f"palabras: {res['palabras']} | hallazgos: {res['total_hallazgos']} | "
           f"puntuacion por 100 palabras: {res['puntuacion_por_100_palabras']}", file=salida)
 

@@ -1,6 +1,6 @@
 ---
 name: humanizar-es
-description: Úsala siempre que pidan quitar lo robótico de un texto en español: «suena a robot», «suena a ChatGPT», «se nota que es IA», «muletillas de IA», «más natural», «humaniza». Edita post, correo o ficha ya escritos, sin tocar datos.
+description: Quita el tono de IA a un texto en español ya escrito (post, correo, ficha): «suena a robot», «suena a ChatGPT», «se nota que es IA», «humaniza», «más natural», «humanize this». Conserva los datos. Sin texto, pídelo.
 ---
 
 # Humanizar textos en español
@@ -25,7 +25,7 @@ Los patrones son **pistas, no listas negras**. Una muletilla suelta que el autor
 3. **Comparar contra el original**: ¿se agregó algo, se omitió algo, cambió una condición o una atribución, se endureció una duda? Si sí, corrígelo.
 4. **Pulir**: lee en voz alta mentalmente; que no queden los mismos inicios de frase ni tríos forzados.
 
-Para medir, corre `python detectar_patrones.py <archivo>` antes y después (ver «Medir»). La meta razonable es bajar la puntuación al menos 60 % sin perder datos.
+Para medir, corre `python <carpeta-de-esta-skill>/detectar_patrones.py <archivo>` antes y después (ver «Medir»; si `python` no existe, prueba `python3` o `py`). Si el texto vino pegado en el chat, guárdalo en un archivo temporal de la carpeta temporal del sistema, mídelo y bórralo al terminar (ese archivo lo creaste tú). La meta razonable es bajar la puntuación al menos 60 % sin perder datos.
 
 ## Cuándo NO actuar
 
@@ -62,11 +62,11 @@ Para medir, corre `python detectar_patrones.py <archivo>` antes y después (ver 
 ## Medir
 
 ```
-python detectar_patrones.py texto.md          # tabla y puntuación por 100 palabras
-python detectar_patrones.py texto.md --json   # lo mismo en JSON
+<carpeta-de-esta-skill>/detectar_patrones.py texto.md          # tabla y puntuación por 100 palabras
+<carpeta-de-esta-skill>/detectar_patrones.py texto.md --json   # lo mismo en JSON
 ```
 
-El detector solo ve lo mecánico (regex). No sustituye leer el texto. Ignora citas, código y URLs.
+Se ejecuta con `python` (o `python3` / `py` si `python` no existe). El detector solo ve lo mecánico (regex). No sustituye leer el texto. Ignora citas, código y URLs. No mide tríadas ni cierres dramáticos. **Es un heurístico:** el texto humano normal también puntúa; sirve para comparar el MISMO texto antes y después, no para decidir si algo lo escribió una IA.
 
 ## Ejemplo completo
 
@@ -82,4 +82,4 @@ Qué se hizo: se quitó la apertura y el cierre de plantilla, se reemplazó el c
 
 ## Créditos
 
-Inspirada en [Humanizer-zh](https://github.com/op7418/Humanizer-zh) (op7418, MIT) y [blader/humanizer](https://github.com/blader/humanizer) (MIT). El catálogo se rehízo para el español; detalle en `README.md`.
+Inspirada en [Humanizer-zh](https://github.com/op7418/Humanizer-zh) (MIT, © 2026 歸藏) y [blader/humanizer](https://github.com/blader/humanizer) (MIT, © 2025 Siqi Chen). Avisos completos en `THIRD-PARTY-NOTICES.md`. El catálogo se rehízo para el español; detalle en `README.md`.

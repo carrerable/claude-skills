@@ -87,6 +87,18 @@ class Negativos(unittest.TestCase):
         self.assertEqual(res["total_hallazgos"], 0, res["patrones"])
         self.assertEqual(res["puntuacion_por_100_palabras"], 0.0)
 
+    def test_parrafo_natural_no_marca_falsos_positivos(self):
+        txt = ("Ayer llegué tarde a la oficina porque el metro se detuvo veinte minutos. "
+               "En la actualidad casi nadie lleva paraguas, pero yo siempre cargo uno. "
+               "La realidad es que me lo dejé en casa de mi hermana. Para entrar al sistema "
+               "necesitas tu usuario y la clave que te llegó al correo.")
+        for pid in ("apertura_mundo", "contrario_inexistente", "sabiduria_vacia"):
+            self.assertEqual(conteo(txt, pid), 0, pid)
+        self.assertEqual(conteo("No me malinterpretes, seamos honestos.", "contrario_inexistente"), 2)
+
+    def test_aviso_heuristico(self):
+        self.assertIn("heurístico", dp.analizar("Hola.")["aviso"])
+
     def test_citas_no_marcan(self):
         txt = 'Ella escribió «es importante destacar que en resumen todo cambia» y se fue.'
         res = dp.analizar(txt)

@@ -4,7 +4,7 @@ Esta guía explica cómo migrar de MySQL 5.7 a PostgreSQL 16 y qué conviene rev
 
 ## Por qué migrar
 
-MySQL 5.7 llegó al fin de su soporte en octubre de 2023 y además maneja con limitaciones los tipos JSON. PostgreSQL ofrece más funciones, desde índices parciales hasta consultas recursivas, que mejoran el rendimiento de las aplicaciones modernas.
+MySQL 5.7 llegó al fin de su soporte en octubre de 2023 y además maneja con limitaciones los tipos JSON. PostgreSQL incluye funciones como índices parciales y consultas recursivas, que mejoran el rendimiento de las aplicaciones modernas.
 
 ## Pasos de la migración
 
@@ -24,4 +24,4 @@ Conviene ensayar la migración en un entorno de pruebas. En nuestro caso, el pri
 
 Hasta que la migración esté validada, el servidor MySQL debe seguir encendido y sin cambios. Si algo falla, se vuelve a apuntar la aplicación al servidor anterior; la reversión toma menos de 10 minutos.
 
-Migrar a PostgreSQL 16 es manejable si cada paso se verifica antes de continuar.
+Migrar a PostgreSQL 16 es manejable si se planifica con cuidado y cada paso se verifica antes de continuar.

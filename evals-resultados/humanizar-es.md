@@ -7,24 +7,25 @@
 | Muestra | Palabras antes | Palabras después | Hallazgos antes | Hallazgos después | Puntuación antes | Puntuación después | Baja |
 |---|---|---|---|---|---|---|---|
 | 01 negocio | 421 | 307 | 37 | 1 | 19.48 | 0.33 | 98.3 % |
-| 02 técnico | 439 | 299 | 26 | 4 | 12.30 | 1.34 | 89.1 % |
+| 02 técnico | 439 | 303 | 26 | 3 | 12.30 | 0.99 | 91.9 % |
 | 03 LinkedIn | 316 | 239 | 21 | 1 | 16.14 | 0.42 | 97.4 % |
-| 04 correo | 325 | 158 | 14 | 2 | 9.23 | 1.27 | 86.2 % |
+| 04 correo | 325 | 171 | 14 | 1 | 9.23 | 0.58 | 93.7 % |
 | 05 ficha de producto | 401 | 235 | 25 | 2 | 14.21 | 0.85 | 94.0 % |
 
 **Meta (bajar ≥ 60 % sin perder datos): cumplida en las 5.** Comprobación de datos: todos los números del original aparecen en la versión humanizada y no hay números nuevos (comparación automática de cifras, 0 faltantes y 0 nuevos en las 5).
 
 ## Salvedades honestas
 
-- Las reescrituras las hizo la misma sesión que construyó el detector, así que están sesgadas a «pasar» el detector. Es una medida mecánica, no un juicio de calidad: falta una lectura independiente (paso 7 del plan).
+- Las reescrituras las hizo la misma sesión que construyó el detector, así que están sesgadas a «pasar» el detector. Es una medida mecánica, no un juicio de calidad. La lectura independiente de 2026-12-11 pidió corregir (falsos positivos del detector, fórmula de cortesía en 04, sentido en 02); ya aplicado y pendiente de re-revisión.
 - Las versiones humanizadas son entre 25 % y 51 % más cortas porque se quitó relleno. En 01 se conservó una afirmación sin fuente del original («los expertos coinciden») como «se recomienda…» y se anotó entre paréntesis que el original no cita fuente; en un uso real conviene preguntar a quien escribió si hay fuente.
 - En 03 y 05 se quitaron afirmaciones puramente decorativas («un planeta más verde», «aprender, adaptar, avanzar») sin datos asociados. Se decidió así porque no aportaban información; podría discutirse.
 - Los patrones que el detector no ve (tríadas, cierres dramáticos, asociación vaga, tono general) se corrigieron a mano pero no se miden.
+- El detector es un heurístico: el texto humano normal también puntúa (dos párrafos naturales dieron 9 y 14 antes de quitar tres patrones propensos a falso positivo). Sirve para comparar el MISMO texto antes y después, no para decidir autoría. No mide tríadas ni cierres dramáticos.
 - Los textos «con tono IA» son sintéticos y escritos a propósito con muchos patrones; con textos reales el descenso será menor.
 
 ## Comparación lado a lado: categorías Humanizer-zh vs humanizar-es
 
-Referencia: informe `carrerable-landing/docs/informes/2026-12-11-referencia-humanizer.md` (31 patrones A–F de Humanizer-zh, a su vez traducción de blader/humanizer v3.0.0).
+Referencia: informe de referencia de Humanizer-zh, 2026-12-11 (31 patrones A–F de Humanizer-zh, a su vez traducción de blader/humanizer v3.0.0).
 
 | Categoría / patrón en Humanizer-zh | Destino en humanizar-es | Decisión |
 |---|---|---|

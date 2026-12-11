@@ -3,11 +3,11 @@
   "umbral": {"positivas_minimas": 5, "de": 6, "falsos_positivos": 0},
   "debe": [
     "Quita el tono de IA a este texto: «En el mundo actual, es importante destacar que la innovación es la clave del éxito».",
-    "Humaniza este correo, suena muy a ChatGPT y no quiero que mi jefa lo note.",
-    "Hice este post con IA y se nota. Que no parezca escrito por IA, por favor.",
+    "Humaniza este correo, suena muy a ChatGPT y no quiero que mi jefa lo note: «Espero que este correo te encuentre muy bien. Cabe mencionar que el proyecto avanza de manera sumamente satisfactoria y, sin lugar a dudas, cumpliremos la fecha.»",
+    "Hice este post con IA y se nota. Que no parezca escrito por IA, por favor: «En el mundo actual, la productividad es la clave del éxito. ¡Descubre cómo potenciar tu día con 5 hábitos sencillos! 🚀»",
     "Este texto suena a robot, ¿me ayudas a que suene más natural y menos a ChatGPT?",
     "Humanize this Spanish text so it doesn't sound AI-generated: «Cabe mencionar que realizamos una revisión exhaustiva».",
-    "Reescribe esta ficha de producto, tiene muchas muletillas de IA («potenciar», «experiencia única», «en resumen»).",
+    "Reescribe esta ficha de producto, tiene muchas muletillas de IA: «Disfruta de una experiencia única con nuestra botella térmica, una solución integral que potencia tu día. En resumen, mantiene 24 horas el frío y 12 el calor.»",
     "Quítale lo genérico a mi artículo, está lleno de «en conclusión», «sin lugar a dudas» y calcos del inglés."
   ],
   "no_debe": [
@@ -18,5 +18,5 @@
     "Resume este PDF de 30 páginas en cinco puntos.",
     "Revisa si este código tiene errores de seguridad."
   ],
-  "notas": "El cuarto caso negativo es de la skill parecida pulir-prompt (pule prompts, no humaniza textos). Correr con el probador de taller-de-skills en prueba limpia."
+  "notas": "Las frases de `debe` incluyen el texto pegado, como en el uso real. Sin texto, Claude lo pide antes de actuar y eso es correcto. El cuarto caso negativo es de la skill parecida pulir-prompt (pule prompts, no humaniza textos). Correr con el probador de taller-de-skills en prueba limpia."
 }
