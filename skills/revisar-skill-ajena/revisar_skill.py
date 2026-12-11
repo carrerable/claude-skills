@@ -20,8 +20,10 @@ peligrosos; para ignorarlos usa --excluir de forma explicita (por ejemplo
 puede esconderse con un nombre parecido.
 
 No recorre node_modules/ ni __pycache__/ (los marca AMARILLO
-"directorio-omitido") y de .git/ solo revisa config y hooks/* activos (sin
-distinguir mayusculas: .GIT es la misma carpeta en Windows y macOS).
+"directorio-omitido"). De .git/ revisa config y hooks/* activos, tambien los de
+submodulos (.git/modules/**); el resto de modules/ y worktrees/ sale AMARILLO
+"git-metadatos" y un archivo .git con "gitdir:" sale AMARILLO "git-redireccion"
+(sin distinguir mayusculas: .GIT es la misma carpeta en Windows y macOS).
 """
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ import argparse
 import fnmatch
 import json
 import os
+import posixpath
 import re
 import sys
 import zipfile
@@ -53,7 +56,11 @@ EXT_COMPRIMIDOS = {".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".xz",
                    ".cab", ".iso"}
 # Carpetas que no se recorren; se avisan con AMARILLO (pueden esconder codigo).
 DIRS_OMITIDOS = {"node_modules", "__pycache__"}
-# De .git/ solo se revisan config y hooks/* (los .sample no se ejecutan).
+# Dentro de .git/: carpetas de submodulos y worktrees, y nombres de config.
+GIT_ANIDADOS = ("modules", "worktrees")
+GIT_CONFIGS = ("config", "config.worktree")
+MAX_GIT_ARCHIVO = 64 * 1024           # un archivo .git con "gitdir:" es corto
+RE_GITDIR = re.compile(rb"^[ \t]*gitdir[ \t]*:[ \t]*(.*?)[ \t]*\r?$", re.I | re.M)
 
 # Cabeceras de ejecutables: MZ (Windows), ELF (Linux), Mach-O y universal (macOS)
 FIRMAS_EJECUTABLE = (b"\x7fELF", b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf",
@@ -70,6 +77,28 @@ CABECERAS_COMPRIMIDO = {
     ".cab": (0, (b"MSCF",)),
     ".tar": (257, (b"ustar",)),
     ".iso": (32769, (b"CD001", b"BEA01")),
+}
+# Medios y binarios conocidos que se saltan sin analizar aunque tengan bytes
+# nulos, solo si la cabecera coincide con la extension. Cada extension tiene
+# alternativas; en cada una deben coincidir todas las (posicion, firma).
+_MP4 = [[(4, b"ftyp")]]
+_OGG = [[(0, b"OggS")]]
+FIRMAS_MEDIO = {
+    ".png": [[(0, b"\x89PNG\r\n\x1a\n")]],
+    ".jpg": [[(0, b"\xff\xd8\xff")]], ".jpeg": [[(0, b"\xff\xd8\xff")]],
+    ".gif": [[(0, b"GIF87a")], [(0, b"GIF89a")]],
+    ".webp": [[(0, b"RIFF"), (8, b"WEBP")]],
+    ".ico": [[(0, b"\x00\x00\x01\x00")]], ".cur": [[(0, b"\x00\x00\x02\x00")]],
+    ".bmp": [[(0, b"BM")]],
+    ".pdf": [[(0, b"%PDF-")]],
+    ".woff": [[(0, b"wOFF")]], ".woff2": [[(0, b"wOF2")]],
+    ".ttf": [[(0, b"\x00\x01\x00\x00")], [(0, b"true")]],
+    ".otf": [[(0, b"OTTO")], [(0, b"\x00\x01\x00\x00")]],
+    ".mp3": [[(0, b"ID3")], [(0, b"\xff\xfb")], [(0, b"\xff\xf3")], [(0, b"\xff\xf2")]],
+    ".mp4": _MP4, ".m4a": _MP4, ".mov": _MP4 + [[(4, b"moov")]],
+    ".ogg": _OGG, ".oga": _OGG, ".ogv": _OGG, ".opus": _OGG,
+    ".wav": [[(0, b"RIFF"), (8, b"WAVE")]],
+    ".ds_store": [[(0, b"\x00\x00\x00\x01Bud1")]],   # sin extension: va por nombre
 }
 # Scripts de Windows Script Host: se ejecutan con doble clic
 EXT_WSH = {".hta", ".vbs", ".vbe", ".wsf", ".jse"}
@@ -257,13 +286,53 @@ def _avisar_omitido(rel_dir, hallazgos, avisados):
                                   AMARILLO))
 
 
-def _ruta_git_revisable(sub):
-    """sub = partes dentro de .git/. Solo config y hooks/* (sin .sample)."""
-    return sub == ["config"] or (len(sub) == 2 and sub[0] == "hooks"
-                                 and not sub[1].endswith(".sample"))
+def _clasificar_git(sub):
+    """sub = partes de la ruta dentro de .git/. Devuelve el rol del archivo:
+    "config" (se le aplica git-config-ejecuta), "hook" (ROJO git-hook),
+    "metadatos" (AMARILLO git-metadatos, uno por carpeta) o None (se ignora).
+    Sin distinguir mayusculas."""
+    s = [p.lower() for p in sub]
+    if not s:
+        return None
+    if s[0] in GIT_ANIDADOS and len(s) >= 2:
+        if s[-1] in GIT_CONFIGS:
+            return "config"
+        if (s[0] == "modules" and len(s) >= 4 and s[-2] == "hooks"
+                and not s[-1].endswith(".sample")):
+            return "hook"
+        return "metadatos"
+    if len(s) == 1 and s[0] in GIT_CONFIGS:
+        return "config"
+    if len(s) == 2 and s[0] == "hooks" and not s[1].endswith(".sample"):
+        return "hook"
+    return None
 
 
-def _leer_disco(ruta, rel, hallazgos):
+def _avisar_git_metadatos(unidad, hallazgos, avisados):
+    if "git:" + unidad.lower() not in avisados:
+        avisados.add("git:" + unidad.lower())
+        hallazgos.append(Hallazgo(unidad + "/", 1, "git-metadatos",
+                                  "metadatos de git (submodulo o worktree) no "
+                                  "revisados: revisalos a mano o borralos",
+                                  AMARILLO))
+
+
+def _gitdir(datos):
+    """Destino de un archivo .git ("gitdir: <ruta>") o None si no lo trae."""
+    m = RE_GITDIR.search(datos[:MAX_GIT_ARCHIVO])
+    return m.group(1).decode("utf-8", errors="replace") if m else None
+
+
+def _avisar_redireccion(rel, destino, dentro, hallazgos):
+    if destino is None:
+        frag = "archivo .git sin gitdir legible"
+    else:
+        frag = f"gitdir: {destino} " + ("(dentro del paquete: se revisa como .git)"
+                                         if dentro else "(fuera del paquete)")
+    hallazgos.append(Hallazgo(rel, 1, "git-redireccion", frag, AMARILLO))
+
+
+def _leer_disco(ruta, rel, hallazgos, rol=None):
     if _es_enlace(ruta):
         hallazgos.append(Hallazgo(rel, 1, "enlace-simbolico",
                                   "enlace simbolico (no se sigue)", AMARILLO))
@@ -275,7 +344,7 @@ def _leer_disco(ruta, rel, hallazgos):
     except OSError as e:
         hallazgos.append(Hallazgo(rel, 1, "no-se-pudo-leer", str(e), AMARILLO))
         return
-    yield rel, datos, tam
+    yield rel, datos, tam, rol
 
 
 def _listar(ruta, rel, hallazgos):
@@ -287,29 +356,74 @@ def _listar(ruta, rel, hallazgos):
         return []
 
 
-def _iterar_git(ruta_git, rel_git, hallazgos):
-    # Sin distinguir mayusculas: en Windows y macOS CONFIG y Hooks valen igual.
-    for entrada in _listar(ruta_git, rel_git, hallazgos):
-        ruta = os.path.join(ruta_git, entrada)
-        rel = f"{rel_git}/{entrada}"
-        if entrada.lower() == "config":
-            if _es_enlace(ruta) or not os.path.isdir(ruta):
-                yield from _leer_disco(ruta, rel, hallazgos)
-        elif entrada.lower() == "hooks":
-            if _es_enlace(ruta):
-                hallazgos.append(Hallazgo(rel, 1, "enlace-simbolico",
+def _iterar_git(ruta_git, rel_git, hallazgos, avisados):
+    """Recorre una carpeta .git (o el destino de un gitdir): config, hooks
+    activos, y modules/** y worktrees/** (config y hooks de submodulos; el resto
+    se avisa como git-metadatos). No entra en objects/, refs/, etc."""
+    pref = rel_git + "/" if rel_git else ""
+    def error_al_recorrer(e):
+        rel = os.path.relpath(e.filename, ruta_git) if e.filename else "."
+        rel = (rel_git or ".") if rel == "." else pref + rel.replace(os.sep, "/")
+        hallazgos.append(Hallazgo(rel + "/", 1, "no-se-pudo-leer",
+                                  f"carpeta no revisada: {e}", AMARILLO))
+
+    for dirpath, dirnames, filenames in os.walk(ruta_git, onerror=error_al_recorrer,
+                                                followlinks=False):
+        rel_dir = os.path.relpath(dirpath, ruta_git)
+        sub_dir = [] if rel_dir == "." else rel_dir.replace(os.sep, "/").split("/")
+        quedan = []
+        for d in sorted(dirnames):
+            sub = sub_dir + [d]
+            primera = sub[0].lower()
+            if len(sub) == 1 and primera not in ("hooks",) + GIT_ANIDADOS:
+                continue                      # objects/, refs/, info/...: no
+            ruta_d = os.path.join(dirpath, d)
+            rel_d = pref + "/".join(sub)
+            if _es_enlace(ruta_d):
+                hallazgos.append(Hallazgo(rel_d, 1, "enlace-simbolico",
                                           "enlace simbolico (no se sigue)", AMARILLO))
-            elif os.path.isdir(ruta):
-                for nombre in _listar(ruta, rel, hallazgos):
-                    ruta_h = os.path.join(ruta, nombre)
-                    if (nombre.lower().endswith(".sample")
-                            or (os.path.isdir(ruta_h) and not _es_enlace(ruta_h))):
-                        continue
-                    yield from _leer_disco(ruta_h, f"{rel}/{nombre}", hallazgos)
+            elif not (len(sub) >= 2 and primera == "hooks"):
+                quedan.append(d)              # subcarpetas de hooks/ no se ejecutan
+        dirnames[:] = quedan
+        for nombre in sorted(filenames):
+            sub = sub_dir + [nombre]
+            rol = _clasificar_git(sub)
+            if rol == "metadatos":
+                _avisar_git_metadatos(pref + "/".join(sub[:2]), hallazgos,
+                                      avisados)
+            elif rol:
+                yield from _leer_disco(os.path.join(dirpath, nombre),
+                                       pref + "/".join(sub), hallazgos, rol)
+
+
+def _redireccion_disco(ruta, rel, raiz, hallazgos):
+    """Archivo .git (no carpeta): avisa con su gitdir y devuelve el destino si
+    es una carpeta real dentro del paquete; si no, None."""
+    if _es_enlace(ruta):
+        return None                           # _leer_disco ya lo avisa
+    try:
+        with open(ruta, "rb") as f:
+            destino = _gitdir(f.read(MAX_GIT_ARCHIVO))
+    except OSError:
+        return None
+    dentro = None
+    if destino:
+        abs_raiz = os.path.abspath(raiz)
+        abs_dest = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(ruta)),
+                                                 destino))
+        try:
+            es_dentro = os.path.commonpath([abs_raiz, abs_dest]) == abs_raiz
+        except ValueError:                    # otra unidad en Windows
+            es_dentro = False
+        if es_dentro and os.path.isdir(abs_dest) and not _es_enlace(abs_dest):
+            dentro = abs_dest
+    _avisar_redireccion(rel, destino, dentro is not None, hallazgos)
+    return dentro
 
 
 def _iterar_carpeta(raiz, hallazgos):
     avisados = set()
+    git_revisados = set()
 
     def error_al_recorrer(e):
         rel = os.path.relpath(e.filename, raiz) if e.filename else "."
@@ -329,13 +443,21 @@ def _iterar_carpeta(raiz, hallazgos):
             elif d.lower() in DIRS_OMITIDOS:
                 _avisar_omitido(prefijo + d, hallazgos, avisados)
             elif d.lower() == ".git":
-                yield from _iterar_git(ruta_d, prefijo + d, hallazgos)
+                yield from _iterar_git(ruta_d, prefijo + d, hallazgos, avisados)
             else:
                 quedan.append(d)
         dirnames[:] = quedan
         for nombre in sorted(filenames):
-            yield from _leer_disco(os.path.join(dirpath, nombre), prefijo + nombre,
-                                   hallazgos)
+            ruta_f = os.path.join(dirpath, nombre)
+            if nombre.lower() == ".git":
+                # .git como archivo: submodulo o worktree que apunta a otra carpeta
+                destino = _redireccion_disco(ruta_f, prefijo + nombre, raiz, hallazgos)
+                if destino and os.path.normcase(destino) not in git_revisados:
+                    git_revisados.add(os.path.normcase(destino))
+                    rel_dest = os.path.relpath(destino, raiz).replace(os.sep, "/")
+                    yield from _iterar_git(destino, "" if rel_dest == "." else rel_dest,
+                                           hallazgos, avisados)
+            yield from _leer_disco(ruta_f, prefijo + nombre, hallazgos)
 
 
 def _iterar_zip(ruta, hallazgos):
@@ -355,6 +477,7 @@ def _iterar_zip(ruta, hallazgos):
             return
         total = 0
         avisados = set()
+        redirecciones = _redirecciones_zip(zf, infos, hallazgos)
         for info in infos:
             nombre = info.filename.replace("\\", "/")
             partes = [p for p in nombre.split("/") if p]
@@ -377,10 +500,26 @@ def _iterar_zip(ruta, hallazgos):
                 continue
             if info.is_dir():
                 continue
+            rol = None
             if ".git" in carpetas_l:
                 k = carpetas_l.index(".git")
-                if not _ruta_git_revisable([p.lower() for p in partes[k + 1:]]):
+                rol = _clasificar_git(partes[k + 1:])
+                if rol == "metadatos":
+                    _avisar_git_metadatos("/".join(partes[:k + 3]), hallazgos, avisados)
+                if rol in (None, "metadatos"):
                     continue
+            else:
+                # Destino de un archivo .git: se revisa como .git, sin dejar de
+                # revisarse como archivo normal (gitdir: . no esconde nada).
+                for pref in redirecciones:
+                    if (len(partes) > len(pref)
+                            and [p.lower() for p in partes[:len(pref)]] == pref):
+                        rol = _clasificar_git(partes[len(pref):])
+                        if rol == "metadatos":
+                            _avisar_git_metadatos("/".join(partes[:len(pref) + 2]),
+                                                  hallazgos, avisados)
+                            rol = None
+                        break
             total += info.file_size
             ratio = info.file_size / max(info.compress_size, 1)
             if (total > MAX_ZIP_TOTAL or info.file_size > MAX_ZIP_ARCHIVO
@@ -398,7 +537,36 @@ def _iterar_zip(ruta, hallazgos):
                 hallazgos.append(Hallazgo(nombre, 1, "no-se-pudo-leer", str(e),
                                           AMARILLO))
                 continue
-            yield "/".join(partes), datos, info.file_size
+            yield "/".join(partes), datos, info.file_size, rol
+
+
+def _redirecciones_zip(zf, infos, hallazgos):
+    """Archivos .git (no carpetas) del zip: avisa con su gitdir y devuelve los
+    destinos que quedan dentro del zip, como listas de partes en minusculas."""
+    destinos = []
+    for info in infos:
+        nombre = info.filename.replace("\\", "/")
+        partes = [p for p in nombre.split("/") if p]
+        if (info.is_dir() or not partes or partes[-1].lower() != ".git"
+                or ".." in partes or nombre.startswith("/")
+                or (info.external_attr >> 16) & 0o170000 == 0o120000):
+            continue
+        try:
+            with zf.open(info) as f:
+                destino = _gitdir(f.read(MAX_GIT_ARCHIVO))
+        except (RuntimeError, zipfile.BadZipFile, OSError):
+            continue
+        dentro = None
+        if destino and not destino.startswith(("/", "\\")) and not re.match(
+                r"^[A-Za-z]:", destino):
+            junto = posixpath.normpath(posixpath.join(
+                "/".join(partes[:-1]) or ".", destino.replace("\\", "/")))
+            if junto != ".." and not junto.startswith("../"):
+                dentro = [] if junto == "." else [p.lower() for p in junto.split("/")]
+        _avisar_redireccion("/".join(partes), destino, dentro is not None, hallazgos)
+        if dentro is not None and dentro not in destinos:
+            destinos.append(dentro)
+    return destinos
 
 
 # --- Analisis de un archivo ---------------------------------------------------
@@ -410,6 +578,28 @@ def _es_binario(datos: bytes) -> bool:
 def _firma_ejecutable(datos: bytes) -> bool:
     # "MZ" son solo dos letras: se exige ademas algun byte nulo, como en un PE.
     return (datos[:2] == b"MZ" and _es_binario(datos)) or datos[:4] in FIRMAS_EJECUTABLE
+
+
+def _firma_medio(base, ext, datos: bytes) -> bool:
+    """Medio o binario conocido (PNG, JPEG, fuentes...) cuya cabecera coincide
+    con su extension. Un PNG llamado .txt no cuenta."""
+    alternativas = FIRMAS_MEDIO.get(ext or base, ())
+    return any(all(datos[pos:pos + len(f)] == f for pos, f in alt)
+               for alt in alternativas)
+
+
+def _vistas_sin_nulos(datos: bytes):
+    """Lecturas de un archivo con bytes nulos: sin los nulos (bash los ignora)
+    y, si cerca de la mitad son nulos, como UTF-16 sin BOM (LE o BE segun en
+    que posiciones caen)."""
+    vistas = [datos.replace(b"\x00", b"").decode("utf-8", errors="replace")]
+    muestra = datos[:8000]
+    pares, impares = muestra[0::2].count(0), muestra[1::2].count(0)
+    if (pares + impares) * 5 >= len(muestra) * 2:      # >= 40 % de nulos
+        codif = "utf-16-le" if impares >= pares else "utf-16-be"
+        vistas.append(datos[:len(datos) - len(datos) % 2].decode(codif,
+                                                                errors="replace"))
+    return vistas
 
 
 def _cabecera_coincide(ext, datos: bytes) -> bool:
@@ -556,13 +746,14 @@ def _analizar_json_config(rel, texto, lineas, hallazgos):
                                           f"{clave}: {cmd}", AMARILLO))
 
 
-def _analizar_texto(rel, texto, hallazgos, dominios):
+def _analizar_texto(rel, texto, hallazgos, dominios, rol=None):
     base = rel.rsplit("/", 1)[-1].lower()
     ext = os.path.splitext(base)[1]
     lineas = texto.split("\n")
     rel_l = rel.lower()
     # .git/config: su url del remoto no es un dominio que use la skill
-    es_git_config = rel_l == ".git/config" or rel_l.endswith("/.git/config")
+    es_git_config = (rol == "config" or rel_l == ".git/config"
+                     or rel_l.endswith("/.git/config"))
 
     # Reglas por linea
     for n, linea in enumerate(lineas, 1):
@@ -675,7 +866,7 @@ def _analizar_texto(rel, texto, hallazgos, dominios):
         _analizar_json_config(rel, texto, lineas, hallazgos)
 
 
-def _analizar_archivo(rel, datos, tam, hallazgos, dominios):
+def _analizar_archivo(rel, datos, tam, hallazgos, dominios, rol=None):
     base = rel.rsplit("/", 1)[-1].lower()
     ext = os.path.splitext(base)[1]
     if rel.lower().startswith("bin/") or "/bin/" in rel.lower():
@@ -683,7 +874,7 @@ def _analizar_archivo(rel, datos, tam, hallazgos, dominios):
         hallazgos.append(Hallazgo(rel, 1, "bin-en-path",
                                   "ejecutable en bin/ del plugin (queda en el PATH)",
                                   AMARILLO))
-    if RE_GIT_HOOK.search(rel) and not base.endswith(".sample"):
+    if rol == "hook" or (RE_GIT_HOOK.search(rel) and not base.endswith(".sample")):
         # .git/hooks se ejecutan solos con commit, checkout, merge...
         hallazgos.append(Hallazgo(rel, 1, "git-hook",
                                   "hook de git activo (se ejecuta solo)", ROJO))
@@ -717,18 +908,28 @@ def _analizar_archivo(rel, datos, tam, hallazgos, dominios):
         bom, largo_bom = "utf-32", 4
     elif datos[:2] in (b"\xff\xfe", b"\xfe\xff"):
         bom, largo_bom = "utf-16", 2   # PowerShell y cmd leen UTF-16 con BOM
-    if bom is None and _es_binario(datos):
+    # Bytes nulos en cualquier parte (no solo al principio): solo se salta sin
+    # analizar un medio cuya cabecera coincide con su extension. El resto se
+    # avisa y se revisa sin los nulos (y como UTF-16 si la mitad son nulos).
+    nulos = bom is None and b"\x00" in datos
+    if nulos:
+        if _firma_medio(base, ext, datos):
+            return  # imagenes, fuentes, audio...: no se analizan
         if ext in EXT_SCRIPT or ext in (".md", ".json", "") or datos[:2] == b"#!":
-            hallazgos.append(Hallazgo(rel, 1, "script-no-legible",
-                                      f"archivo {ext} con bytes nulos: no se pudo "
-                                      "leer como texto", AMARILLO))
-        return  # imagenes, fuentes, etc.: no se analizan
+            regla = "script-no-legible"
+        else:
+            regla = "archivo-con-nulos"
+        hallazgos.append(Hallazgo(rel, 1, regla,
+                                  f"archivo {ext or '(sin extension)'} con bytes "
+                                  "nulos: se revisa sin ellos", AMARILLO))
     if len(datos) > MAX_ARCHIVO:
         hallazgos.append(Hallazgo(rel, 1, "archivo-grande",
                                   f"{tam} bytes, solo se revisaron los primeros "
                                   f"{MAX_ARCHIVO}", AMARILLO))
         datos = datos[:MAX_ARCHIVO]
-    if bom is None:
+    if nulos:
+        vistas = _vistas_sin_nulos(datos)
+    elif bom is None:
         vistas = [datos.decode("utf-8", errors="replace")]
     else:
         # Una marca BOM falsa no debe esconder nada: bash ignora la marca y
@@ -746,7 +947,7 @@ def _analizar_archivo(rel, datos, tam, hallazgos, dominios):
             "utf-8", errors="replace")]
     for texto in vistas:
         texto = texto.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
-        _analizar_texto(rel, texto, hallazgos, dominios)
+        _analizar_texto(rel, texto, hallazgos, dominios, rol)
 
 
 def escanear(ruta, excluir=()):
@@ -759,10 +960,10 @@ def escanear(ruta, excluir=()):
         fuente = _iterar_zip(ruta, hallazgos)
     else:
         raise ValueError(f"No es una carpeta ni un zip valido: {ruta}")
-    for rel, datos, tam in fuente:
+    for rel, datos, tam, rol in fuente:
         if any(fnmatch.fnmatch(rel, p) for p in excluir):
             continue
-        _analizar_archivo(rel, datos, tam, hallazgos, dominios)
+        _analizar_archivo(rel, datos, tam, hallazgos, dominios, rol)
     for dom, (rel, n, linea) in sorted(dominios.items()):
         hallazgos.append(Hallazgo(rel, n, "url-externa", f"{dom} | {linea}", AMARILLO))
     # Quita duplicados exactos y ordena por severidad

