@@ -1,0 +1,19 @@
+{
+  "skill": "aviso-al-esperar",
+  "debe": [
+    "Avísame cuando termine Claude Code, me voy a hacer otra cosa mientras trabaja",
+    "Quiero un sonido cuando Claude espera que le apruebe un permiso",
+    "Me quedo esperando sin saber si Claude ya terminó, ¿puedes ponerme una notificación?",
+    "Configura una notificación de escritorio cada vez que Claude Code se detenga",
+    "I want to be notified when Claude Code is done or waiting for me",
+    "Ponme un hook que suene cuando Claude me pida una respuesta",
+    "Notify when done: play a sound when the task finishes"
+  ],
+  "no_debe": [
+    "Verifica que lo que hiciste de verdad quedó terminado, corre las pruebas antes de decir que listo",
+    "Ponme una alarma a las 7 am para mi junta",
+    "Arregla el bug donde el botón de guardar no hace nada",
+    "Se me acaba el límite de Claude Code muy rápido, ¿qué gasta tantos tokens?",
+    "Quita el tono de IA de este texto en español para que suene natural"
+  ]
+}
