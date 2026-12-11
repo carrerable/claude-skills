@@ -7,7 +7,7 @@
 | Muestra | Palabras antes | Palabras después | Hallazgos antes | Hallazgos después | Puntuación antes | Puntuación después | Baja |
 |---|---|---|---|---|---|---|---|
 | 01 negocio | 421 | 307 | 37 | 1 | 19.48 | 0.33 | 98.3 % |
-| 02 técnico | 439 | 303 | 26 | 3 | 12.30 | 0.99 | 91.9 % |
+| 02 técnico | 439 | 297 | 26 | 4 | 12.30 | 1.35 | 89.0 % |
 | 03 LinkedIn | 316 | 239 | 21 | 1 | 16.14 | 0.42 | 97.4 % |
 | 04 correo | 325 | 171 | 14 | 1 | 9.23 | 0.58 | 93.7 % |
 | 05 ficha de producto | 401 | 235 | 25 | 2 | 14.21 | 0.85 | 94.0 % |

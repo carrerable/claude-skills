@@ -1,6 +1,6 @@
 # Evals de resultado: taller-de-skills
 
-Tres casos con entrada, salida esperada y cómo comprobarla. Las comprobaciones con script se ejecutan desde la carpeta de la skill.
+Seis casos con entrada, salida esperada y cómo comprobarla. Las comprobaciones con script se ejecutan desde la carpeta de la skill.
 
 ## Caso 1: skill buena pasa el validador
 
@@ -25,3 +25,15 @@ Tres casos con entrada, salida esperada y cómo comprobarla. Las comprobaciones 
 - **Entrada:** `python probar_disparo.py . evals/disparo.json --modelo sonnet --salida ../../evals-resultados/taller-de-skills.md`.
 - **Debe salir:** informe en Markdown con veredicto por frase; código 0 si hay 5/6 o más aciertos en `debe` y 0 falsos positivos.
 - **Comprobación:** script (requiere Claude Code con sesión iniciada; consume cupo). Los resultados de la corrida real están en `evals-resultados/taller-de-skills.md` del repo.
+
+## Caso 5: sin sesión iniciada se informa como error, no como fallo de la skill
+
+- **Entrada:** `claude -p` termina con «Not logged in · Please run /login», ya sea dentro del JSON de resultado o por stdout/stderr sin JSON.
+- **Debe salir:** la corrida queda como `error` (no como FALLO ni FALSO POSITIVO) con el mensaje «Claude Code no tiene sesión iniciada…».
+- **Comprobación:** script. Lo cubren `tests/test_probar_disparo.py::test_sin_sesion_es_error_no_fallo` y `::test_sin_sesion_por_stdout_sin_json`; el de cupo, `::test_error_de_cupo`.
+
+## Caso 6: YAML válido del frontmatter no da falsos errores
+
+- **Entrada:** `SKILL.md` con `description` en bloque plegado, en varias líneas planas, `metadata` anidado o `allowed-tools` en lista.
+- **Debe salir:** el validador los lee bien y no reporta error por la forma del YAML.
+- **Comprobación:** script. Lo cubren `tests/test_validar_skill.py::test_descripcion_en_bloque_plegado`, `::test_yaml_descripcion_plana_continuada`, `::test_yaml_metadata_anidado` y `::test_yaml_allowed_tools_en_lista`. Los enlaces dentro de tablas o bloques de código no cuentan como archivos referenciados (`::test_enlaces_en_tabla_y_bloque_de_codigo_se_ignoran`).

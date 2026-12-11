@@ -1,6 +1,6 @@
 # Guía de migración de la base de datos a PostgreSQL 16
 
-Esta guía explica cómo migrar de MySQL 5.7 a PostgreSQL 16 y qué conviene revisar en cada paso.
+Esta guía explica cómo migrar de MySQL 5.7 a PostgreSQL 16.
 
 ## Por qué migrar
 
@@ -16,7 +16,7 @@ MySQL 5.7 llegó al fin de su soporte en octubre de 2023 y además maneja con li
 
 ## Problemas frecuentes
 
-Las fechas con valor `0000-00-00` no son válidas en PostgreSQL, así que conviértelas a `NULL` antes de la carga. Las columnas con `AUTO_INCREMENT` pasan a ser secuencias y hay que ajustar su valor inicial con `setval`. Si el esquema usa `ENUM`, crea los tipos equivalentes.
+Las fechas con valor `0000-00-00` no son válidas en PostgreSQL, así que conviértelas a `NULL` antes de la carga. Las columnas con `AUTO_INCREMENT` pasan a ser secuencias y hay que ajustar su valor inicial con `setval`. Si el esquema usa `ENUM`, se recomienda crear tipos equivalentes.
 
 Conviene ensayar la migración en un entorno de pruebas. En nuestro caso, el primer ensayo falló por una codificación incorrecta (`latin1` en lugar de `utf8mb4`) y hubo que repetir la carga completa.
 

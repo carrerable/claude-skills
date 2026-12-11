@@ -115,6 +115,16 @@ class TestErroresDeSesion(unittest.TestCase):
         self.assertEqual(r["estado"], "error")
         self.assertIn("sesión", r["error"])
 
+    def test_sin_sesion_por_stdout_sin_json(self):
+        r = self.correr("Not logged in · Please run /login")
+        self.assertEqual(r["estado"], "error")
+        self.assertIn("sesión", r["error"])
+
+    def test_sin_json_ni_palabras_de_sesion_mantiene_mensaje(self):
+        r = self.correr("algo raro")
+        self.assertEqual(r["estado"], "error")
+        self.assertIn("sin salida stream-json", r["error"])
+
     def test_max_turns_con_skill_sigue_siendo_acierto(self):
         skill = ('{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill",'
                  '"input":{"skill":"mi-skill"}}]}}')

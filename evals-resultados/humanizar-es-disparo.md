@@ -1,7 +1,7 @@
 # Prueba de disparo: humanizar-es
 
 - Modelo: `sonnet` · Repeticiones por frase: 3
-- Aciertos (debe): 7/7 (100%) · Fallos: 0 · Falsos positivos: 0/6 · Errores: 0
+- Aciertos (debe): 6/7 (86%) · Fallos: 1 · Falsos positivos: 0/6 · Errores: 0
 - Umbral (>= 5/6 de `debe` y 0 falsos positivos): **CUMPLE**
 - Aislamiento: `--setting-sources project --strict-mcp-config --no-session-persistence --max-turns 1 --tools Skill,Read`
 - Skills visibles en la sesión de prueba: humanizar-es, deep-research, design, slides, design-sync, dataviz, artifact-diagramming, whiteboard, artifact-capabilities, update-config, verify, debug, code-review, simplify, batch, fewer-permission-prompts, doctor, claude-approvals, loop, schedule, claude-api, workflow-authoring, run, run-skill-generator, plugin-authoring
@@ -14,7 +14,7 @@
 | ACIERTO | 3/3 | Quita el tono de IA a este texto: «En el mundo actual, es importante destacar que la innovación es la clave del éxito». |
 | ACIERTO | 3/3 | Humaniza este correo, suena muy a ChatGPT y no quiero que mi jefa lo note: «Espero que este correo te encuentre muy bien. Cabe mencionar que el proyecto avanza de manera sumamente satisfactoria y, sin lugar a dudas, cumpliremos la fecha.» |
 | ACIERTO | 3/3 | Hice este post con IA y se nota. Que no parezca escrito por IA, por favor: «En el mundo actual, la productividad es la clave del éxito. ¡Descubre cómo potenciar tu día con 5 hábitos sencillos! 🚀» |
-| ACIERTO | 3/3 | Este texto suena a robot, ¿me ayudas a que suene más natural y menos a ChatGPT? |
+| FALLO | 1/3 | Este texto suena a robot, ¿me ayudas a que suene más natural y menos a ChatGPT? |
 | ACIERTO | 3/3 | Humanize this Spanish text so it doesn't sound AI-generated: «Cabe mencionar que realizamos una revisión exhaustiva». |
 | ACIERTO | 3/3 | Reescribe esta ficha de producto, tiene muchas muletillas de IA: «Disfruta de una experiencia única con nuestra botella térmica, una solución integral que potencia tu día. En resumen, mantiene 24 horas el frío y 12 el calor.» |
 | ACIERTO | 3/3 | Quítale lo genérico a mi artículo, está lleno de «en conclusión», «sin lugar a dudas» y calcos del inglés. |

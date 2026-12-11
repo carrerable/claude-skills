@@ -126,6 +126,9 @@ def correr_frase(exe: str, frase: str, modelo: str, sandbox: Path, slug: str, ti
         return {"estado": "error", "error": str(e)}
     lineas = p.stdout.splitlines()
     if not eventos(lineas):
+        traducido = traducir_error(p.stdout + " " + p.stderr)
+        if not traducido.startswith("Claude Code devolvió un error"):
+            return {"estado": "error", "error": traducido}
         return {"estado": "error", "error": f"sin salida stream-json (exit {p.returncode}): {p.stderr.strip()[:200]}"}
     se_activo, evidencia = detectar_disparo(lineas, slug)
     if not se_activo:

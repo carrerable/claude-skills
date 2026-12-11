@@ -75,6 +75,19 @@ class TestValidar(unittest.TestCase):
         c = crear(self.base, "mi-skill", txt.encode("utf-8"))
         self.assertEqual(niveles(v.validar(c), "error"), [])
 
+    def test_enlaces_en_tabla_y_bloque_de_codigo_se_ignoran(self):
+        txt = (BUENA.format(nombre="mi-skill")
+               + "\n| Archivo | Resumen |\n|---|---|\n| a.mp4 | [a](a/resumen.md) |\n"
+               + "\n```\n[b](b/resumen.md) `scripts/y.py`\n```\n")
+        c = crear(self.base, "mi-skill", txt.encode("utf-8"))
+        self.assertEqual(niveles(v.validar(c), "error"), [])
+
+    def test_enlace_fuera_de_tabla_y_bloque_sigue_siendo_error(self):
+        txt = (BUENA.format(nombre="mi-skill")
+               + "\n```\nx\n```\n\nVer [c](c/resumen.md).\n")
+        c = crear(self.base, "mi-skill", txt.encode("utf-8"))
+        self.assertEqual(len(niveles(v.validar(c), "error")), 1)
+
     def test_sin_frontmatter(self):
         c = crear(self.base, "mi-skill", b"# Solo titulo\n")
         self.assertTrue(niveles(v.validar(c), "error"))

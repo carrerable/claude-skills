@@ -163,7 +163,17 @@ def validar(carpeta: Path) -> list[dict]:
         break
 
     vistos: set[str] = set()
-    candidatos = [m.group(1) for m in ENLACE_MD.finditer(cuerpo)] + [m.group(1) for m in RUTA_CODIGO.finditer(cuerpo)]
+    # Ejemplos: se ignoran líneas de tabla (empiezan por "|") y bloques de código ```.
+    visibles, en_bloque = [], False
+    for linea in cuerpo.splitlines():
+        if linea.lstrip().startswith("```"):
+            en_bloque = not en_bloque
+            continue
+        if en_bloque or linea.lstrip().startswith("|"):
+            continue
+        visibles.append(linea)
+    cuerpo_ref = "\n".join(visibles)
+    candidatos = [m.group(1) for m in ENLACE_MD.finditer(cuerpo_ref)] + [m.group(1) for m in RUTA_CODIGO.finditer(cuerpo_ref)]
     for ref in candidatos:
         if re.match(r"^([a-z][a-z0-9+.-]*:|#|/|[A-Za-z]:[\\/])", ref):
             continue  # URL, ancla o ruta absoluta
