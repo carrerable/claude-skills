@@ -24,6 +24,11 @@ No recorre node_modules/ ni __pycache__/ (los marca AMARILLO
 submodulos (.git/modules/**); el resto de modules/ y worktrees/ sale AMARILLO
 "git-metadatos" y un archivo .git con "gitdir:" sale AMARILLO "git-redireccion"
 (sin distinguir mayusculas: .GIT es la misma carpeta en Windows y macOS).
+
+Principio (v1.2.2): nada que controle el autor del paquete (extension, nombre,
+cabecera, rol de git, carpeta .git) hace que un archivo deje de analizarse; como
+mucho baja el aviso. Medios con firma fuerte, comprimidos y el interior de .git
+se analizan igual y de ellos solo cuentan los hallazgos ROJO.
 """
 from __future__ import annotations
 
@@ -78,28 +83,40 @@ CABECERAS_COMPRIMIDO = {
     ".tar": (257, (b"ustar",)),
     ".iso": (32769, (b"CD001", b"BEA01")),
 }
-# Medios y binarios conocidos que se saltan sin analizar aunque tengan bytes
-# nulos, solo si la cabecera coincide con la extension. Cada extension tiene
-# alternativas; en cada una deben coincidir todas las (posicion, firma).
-_MP4 = [[(4, b"ftyp")]]
-_OGG = [[(0, b"OggS")]]
+# Medios y binarios conocidos cuya cabecera coincide con la extension. Ninguna
+# firma salta el analisis (v1.2.2): solo decide el aviso. Firma FUERTE: no se
+# avisa por los bytes nulos y del contenido solo cuentan los hallazgos ROJO
+# (los metadatos de medios reales traen URLs y bloques largos). Firma DEBIL
+# (2-4 bytes faciles de imitar): AMARILLO archivo-con-nulos y analisis completo.
+# Cada extension tiene alternativas (todas sus (posicion, firma) deben
+# coincidir) marcadas como fuertes (True) o debiles (False).
+_MP4 = [([(4, b"ftyp")], True)]
+_OGG = [([(0, b"OggS")], True)]
+_PNG = b"\x89PNG\r\n\x1a\n"
 FIRMAS_MEDIO = {
-    ".png": [[(0, b"\x89PNG\r\n\x1a\n")]],
-    ".jpg": [[(0, b"\xff\xd8\xff")]], ".jpeg": [[(0, b"\xff\xd8\xff")]],
-    ".gif": [[(0, b"GIF87a")], [(0, b"GIF89a")]],
-    ".webp": [[(0, b"RIFF"), (8, b"WEBP")]],
-    ".ico": [[(0, b"\x00\x00\x01\x00")]], ".cur": [[(0, b"\x00\x00\x02\x00")]],
-    ".bmp": [[(0, b"BM")]],
-    ".pdf": [[(0, b"%PDF-")]],
-    ".woff": [[(0, b"wOFF")]], ".woff2": [[(0, b"wOF2")]],
-    ".ttf": [[(0, b"\x00\x01\x00\x00")], [(0, b"true")]],
-    ".otf": [[(0, b"OTTO")], [(0, b"\x00\x01\x00\x00")]],
-    ".mp3": [[(0, b"ID3")], [(0, b"\xff\xfb")], [(0, b"\xff\xf3")], [(0, b"\xff\xf2")]],
-    ".mp4": _MP4, ".m4a": _MP4, ".mov": _MP4 + [[(4, b"moov")]],
+    ".png": [([(0, _PNG), (12, b"IHDR")], True), ([(0, _PNG)], False)],
+    ".jpg": [([(0, b"\xff\xd8\xff")], True)], ".jpeg": [([(0, b"\xff\xd8\xff")], True)],
+    ".gif": [([(0, b"GIF87a")], True), ([(0, b"GIF89a")], True)],
+    ".webp": [([(0, b"RIFF"), (8, b"WEBP")], True)],
+    ".ico": [([(0, b"\x00\x00\x01\x00")], False)],
+    ".cur": [([(0, b"\x00\x00\x02\x00")], False)],
+    ".bmp": [([(0, b"BM")], False)],
+    ".pdf": [([(0, b"%PDF-")], True)],
+    ".woff": [([(0, b"wOFF")], True)], ".woff2": [([(0, b"wOF2")], True)],
+    ".ttf": [([(0, b"\x00\x01\x00\x00")], False), ([(0, b"true")], False)],
+    ".otf": [([(0, b"OTTO")], True), ([(0, b"\x00\x01\x00\x00")], False)],
+    ".mp3": [([(0, b"ID3")], False), ([(0, b"\xff\xfb")], False),
+             ([(0, b"\xff\xf3")], False), ([(0, b"\xff\xf2")], False)],
+    ".mp4": _MP4, ".m4a": _MP4, ".mov": _MP4 + [([(4, b"moov")], True)],
     ".ogg": _OGG, ".oga": _OGG, ".ogv": _OGG, ".opus": _OGG,
-    ".wav": [[(0, b"RIFF"), (8, b"WAVE")]],
-    ".ds_store": [[(0, b"\x00\x00\x00\x01Bud1")]],   # sin extension: va por nombre
+    ".wav": [([(0, b"RIFF"), (8, b"WAVE")], True)],
+    # sin extension: va por nombre
+    ".ds_store": [([(0, b"\x00\x00\x00\x01Bud1")], True)],
 }
+# Rol de un archivo de git, de menos a mas grave. "interno": dentro de .git
+# pero sin rol (objects/, refs/, samples, metadatos): se analiza igual y solo
+# cuentan sus hallazgos ROJO.
+GRAVEDAD_ROL = {None: 0, "interno": 0, "metadatos": 1, "config": 2, "hook": 3}
 # Scripts de Windows Script Host: se ejecutan con doble clic
 EXT_WSH = {".hta", ".vbs", ".vbe", ".wsf", ".jse"}
 # Extensiones donde una marca UTF-16/32 (BOM) no es normal
@@ -357,9 +374,10 @@ def _listar(ruta, rel, hallazgos):
 
 
 def _iterar_git(ruta_git, rel_git, hallazgos, avisados):
-    """Recorre una carpeta .git (o el destino de un gitdir): config, hooks
-    activos, y modules/** y worktrees/** (config y hooks de submodulos; el resto
-    se avisa como git-metadatos). No entra en objects/, refs/, etc."""
+    """Recorre una carpeta .git (o el destino de un gitdir) entera: config y
+    hooks activos (tambien de submodulos) con su rol; el resto de modules/** y
+    worktrees/** se avisa como git-metadatos. Todo lo demas (objects/, refs/,
+    samples...) sale con rol "interno": se analiza y solo cuenta lo ROJO."""
     pref = rel_git + "/" if rel_git else ""
     def error_al_recorrer(e):
         rel = os.path.relpath(e.filename, ruta_git) if e.filename else "."
@@ -374,16 +392,12 @@ def _iterar_git(ruta_git, rel_git, hallazgos, avisados):
         quedan = []
         for d in sorted(dirnames):
             sub = sub_dir + [d]
-            primera = sub[0].lower()
-            if len(sub) == 1 and primera not in ("hooks",) + GIT_ANIDADOS:
-                continue                      # objects/, refs/, info/...: no
             ruta_d = os.path.join(dirpath, d)
-            rel_d = pref + "/".join(sub)
             if _es_enlace(ruta_d):
-                hallazgos.append(Hallazgo(rel_d, 1, "enlace-simbolico",
+                hallazgos.append(Hallazgo(pref + "/".join(sub), 1, "enlace-simbolico",
                                           "enlace simbolico (no se sigue)", AMARILLO))
-            elif not (len(sub) >= 2 and primera == "hooks"):
-                quedan.append(d)              # subcarpetas de hooks/ no se ejecutan
+            else:
+                quedan.append(d)
         dirnames[:] = quedan
         for nombre in sorted(filenames):
             sub = sub_dir + [nombre]
@@ -391,9 +405,9 @@ def _iterar_git(ruta_git, rel_git, hallazgos, avisados):
             if rol == "metadatos":
                 _avisar_git_metadatos(pref + "/".join(sub[:2]), hallazgos,
                                       avisados)
-            elif rol:
-                yield from _leer_disco(os.path.join(dirpath, nombre),
-                                       pref + "/".join(sub), hallazgos, rol)
+            yield from _leer_disco(os.path.join(dirpath, nombre),
+                                   pref + "/".join(sub), hallazgos,
+                                   rol if rol in ("config", "hook") else "interno")
 
 
 def _redireccion_disco(ruta, rel, raiz, hallazgos):
@@ -500,26 +514,28 @@ def _iterar_zip(ruta, hallazgos):
                 continue
             if info.is_dir():
                 continue
-            rol = None
+            # Rol de git: el de la carpeta .git real y el de CADA redireccion
+            # (gitdir:) que lo cubre; gana el mas grave (hook > config). Ningun
+            # rol evita el analisis: dentro de un .git real, sin rol, el archivo
+            # se analiza como "interno" (solo cuenta lo ROJO); en un destino de
+            # redireccion se analiza ademas como archivo normal.
+            roles = []
             if ".git" in carpetas_l:
                 k = carpetas_l.index(".git")
-                rol = _clasificar_git(partes[k + 1:])
-                if rol == "metadatos":
-                    _avisar_git_metadatos("/".join(partes[:k + 3]), hallazgos, avisados)
-                if rol in (None, "metadatos"):
-                    continue
-            else:
-                # Destino de un archivo .git: se revisa como .git, sin dejar de
-                # revisarse como archivo normal (gitdir: . no esconde nada).
-                for pref in redirecciones:
-                    if (len(partes) > len(pref)
-                            and [p.lower() for p in partes[:len(pref)]] == pref):
-                        rol = _clasificar_git(partes[len(pref):])
-                        if rol == "metadatos":
-                            _avisar_git_metadatos("/".join(partes[:len(pref) + 2]),
-                                                  hallazgos, avisados)
-                            rol = None
-                        break
+                roles.append((partes[:k + 1], _clasificar_git(partes[k + 1:])))
+            partes_l = [p.lower() for p in partes]
+            for pref in redirecciones:
+                if len(partes) > len(pref) and partes_l[:len(pref)] == pref:
+                    roles.append((partes[:len(pref)], _clasificar_git(partes[len(pref):])))
+            rol = None
+            for base_git, r in roles:
+                if r == "metadatos":
+                    _avisar_git_metadatos("/".join(partes[:len(base_git) + 2]),
+                                          hallazgos, avisados)
+                elif GRAVEDAD_ROL[r] > GRAVEDAD_ROL[rol]:
+                    rol = r
+            if rol is None and ".git" in carpetas_l:
+                rol = "interno"
             total += info.file_size
             ratio = info.file_size / max(info.compress_size, 1)
             if (total > MAX_ZIP_TOTAL or info.file_size > MAX_ZIP_ARCHIVO
@@ -580,19 +596,54 @@ def _firma_ejecutable(datos: bytes) -> bool:
     return (datos[:2] == b"MZ" and _es_binario(datos)) or datos[:4] in FIRMAS_EJECUTABLE
 
 
-def _firma_medio(base, ext, datos: bytes) -> bool:
-    """Medio o binario conocido (PNG, JPEG, fuentes...) cuya cabecera coincide
-    con su extension. Un PNG llamado .txt no cuenta."""
-    alternativas = FIRMAS_MEDIO.get(ext or base, ())
-    return any(all(datos[pos:pos + len(f)] == f for pos, f in alt)
-               for alt in alternativas)
+def _firma_medio(base, ext, datos: bytes):
+    """"fuerte", "debil" o None segun la cabecera de un medio o binario conocido
+    (PNG, JPEG, fuentes...) que coincide con su extension. Un PNG llamado .txt
+    no cuenta. Nunca decide si se analiza, solo que aviso se da."""
+    resultado = None
+    for alt, fuerte in FIRMAS_MEDIO.get(ext or base, ()):
+        if all(datos[pos:pos + len(f)] == f for pos, f in alt):
+            if fuerte:
+                return "fuerte"
+            resultado = "debil"
+    return resultado
+
+
+_IMPRIMIBLES = bytes([9, 10, 13] + list(range(32, 127)))
+RE_CADENAS = re.compile(rb"[\t\x20-\x7e]{6,}")
+
+
+def _parece_binario(datos: bytes) -> bool:
+    """Menos del 85 % de ASCII imprimible en TODO el archivo (no solo al
+    principio). Solo decide como se lee, nunca si se lee."""
+    return len(datos.translate(None, _IMPRIMIBLES)) * 100 > len(datos) * 15
+
+
+def _cadenas(datos: bytes) -> str:
+    """Tramos de 6 o mas caracteres ASCII imprimibles, uno por linea (como
+    strings): el texto escondido en un binario sin analizar megas de basura."""
+    return "\n".join(m.decode("ascii") for m in RE_CADENAS.findall(datos))
+
+
+def _vistas_binario(datos: bytes):
+    """Vistas de un archivo mayormente binario: cadenas sin los nulos, cadenas
+    cortando en cada byte no imprimible y, si cerca de la mitad son nulos, las
+    cadenas de los bytes pares e impares (UTF-16 LE y BE de texto ASCII)."""
+    vistas = [_cadenas(datos.replace(b"\x00", b"")), _cadenas(datos)]
+    muestra = datos[:8000]
+    if muestra.count(0) * 5 >= len(muestra) * 2:
+        vistas += [_cadenas(datos[0::2]), _cadenas(datos[1::2])]
+    return vistas
 
 
 def _vistas_sin_nulos(datos: bytes):
-    """Lecturas de un archivo con bytes nulos: sin los nulos (bash los ignora)
-    y, si cerca de la mitad son nulos, como UTF-16 sin BOM (LE o BE segun en
-    que posiciones caen)."""
-    vistas = [datos.replace(b"\x00", b"").decode("utf-8", errors="replace")]
+    """Lecturas de un archivo con bytes nulos: sin los nulos (bash los ignora),
+    con cada tramo de nulos como salto de linea (lo que sigue a una cabecera
+    binaria se puede extraer con tail, dd o strings y ejecutarse aparte) y, si
+    cerca de la mitad son nulos, como UTF-16 sin BOM (LE o BE segun en que
+    posiciones caen)."""
+    vistas = [datos.replace(b"\x00", b"").decode("utf-8", errors="replace"),
+              re.sub(rb"\x00+", b"\n", datos).decode("utf-8", errors="replace")]
     muestra = datos[:8000]
     pares, impares = muestra[0::2].count(0), muestra[1::2].count(0)
     if (pares + impares) * 5 >= len(muestra) * 2:      # >= 40 % de nulos
@@ -751,9 +802,13 @@ def _analizar_texto(rel, texto, hallazgos, dominios, rol=None):
     ext = os.path.splitext(base)[1]
     lineas = texto.split("\n")
     rel_l = rel.lower()
-    # .git/config: su url del remoto no es un dominio que use la skill
     es_git_config = (rol == "config" or rel_l == ".git/config"
                      or rel_l.endswith("/.git/config"))
+    # Un rol o un nombre nunca apagan chequeos generales. Solo se omiten las
+    # URLs del .git/config real de la raiz (la del remoto no es un dominio que
+    # use la skill) y las de una licencia que no es un script.
+    omitir_urls = rel_l == ".git/config" or (
+        base.startswith(("license", "licence", "copying")) and ext not in EXT_SCRIPT)
 
     # Reglas por linea
     for n, linea in enumerate(lineas, 1):
@@ -779,7 +834,7 @@ def _analizar_texto(rel, texto, hallazgos, dominios, rol=None):
             hallazgos.append(Hallazgo(rel, n, "instala-paquetes", linea, AMARILLO))
         if ext in EXT_SCRIPT and RE_RED_SCRIPT.search(linea):
             hallazgos.append(Hallazgo(rel, n, "script-con-red", linea, AMARILLO))
-        if not base.startswith(("license", "licence", "copying")) and not es_git_config:
+        if not omitir_urls:
             for m in RE_URL.finditer(linea):
                 dom = m.group(1).lower().rstrip(".")
                 if dom in DOMINIOS_IGNORADOS or dom.endswith(".example.com"):
@@ -866,7 +921,20 @@ def _analizar_texto(rel, texto, hallazgos, dominios, rol=None):
         _analizar_json_config(rel, texto, lineas, hallazgos)
 
 
+def _solo_rojo(hallazgos, analizar):
+    """Corre analizar(lista, dominios) aparte y pasa a hallazgos solo lo ROJO.
+    Para contenido que no es texto pero puede esconderlo (medios con firma
+    fuerte, comprimidos, interior de .git): se revisa siempre, sin el ruido de
+    los avisos AMARILLO que dan sus metadatos o sus datos binarios."""
+    aparte = []
+    analizar(aparte, {})
+    hallazgos.extend(h for h in aparte if h.severidad == ROJO)
+
+
 def _analizar_archivo(rel, datos, tam, hallazgos, dominios, rol=None):
+    if rol == "interno":
+        _solo_rojo(hallazgos, lambda h, d: _analizar_archivo(rel, datos, tam, h, d))
+        return
     base = rel.rsplit("/", 1)[-1].lower()
     ext = os.path.splitext(base)[1]
     if rel.lower().startswith("bin/") or "/bin/" in rel.lower():
@@ -889,16 +957,22 @@ def _analizar_archivo(rel, datos, tam, hallazgos, dominios, rol=None):
                                   f"cabecera de ejecutable con extension "
                                   f"{ext or '(ninguna)'} ({tam} bytes)", ROJO))
         return
+    # Binario conocido (comprimido o medio con firma fuerte): sus bytes se
+    # revisan igual, pero solo cuenta lo ROJO. Una cabecera nunca salta el
+    # analisis: se imita con 2-4 bytes delante del payload.
+    binario_conocido = False
     if ext in EXT_COMPRIMIDOS:
         if _cabecera_coincide(ext, datos):
             hallazgos.append(Hallazgo(rel, 1, "archivo-comprimido-sin-revisar",
-                                      f"archivo {ext} ({tam} bytes): su contenido no "
-                                      "se revisa", AMARILLO))
-            return
-        # No es lo que dice ser: se avisa y se revisa como cualquier archivo.
-        hallazgos.append(Hallazgo(rel, 1, "cabecera-no-coincide",
-                                  f"archivo {ext} cuya cabecera no es de {ext}",
-                                  AMARILLO))
+                                      f"archivo {ext} ({tam} bytes): no se "
+                                      "descomprime ni se revisa lo de dentro",
+                                      AMARILLO))
+            binario_conocido = True
+        else:
+            # No es lo que dice ser: se avisa y se revisa como cualquier archivo.
+            hallazgos.append(Hallazgo(rel, 1, "cabecera-no-coincide",
+                                      f"archivo {ext} cuya cabecera no es de {ext}",
+                                      AMARILLO))
     if ext in EXT_WSH:
         hallazgos.append(Hallazgo(rel, 1, "script-windows-host",
                                   f"archivo {ext}: se ejecuta con doble clic en Windows",
@@ -908,26 +982,29 @@ def _analizar_archivo(rel, datos, tam, hallazgos, dominios, rol=None):
         bom, largo_bom = "utf-32", 4
     elif datos[:2] in (b"\xff\xfe", b"\xfe\xff"):
         bom, largo_bom = "utf-16", 2   # PowerShell y cmd leen UTF-16 con BOM
-    # Bytes nulos en cualquier parte (no solo al principio): solo se salta sin
-    # analizar un medio cuya cabecera coincide con su extension. El resto se
-    # avisa y se revisa sin los nulos (y como UTF-16 si la mitad son nulos).
+    # Bytes nulos en cualquier parte (no solo al principio): siempre se revisa
+    # sin los nulos (y como UTF-16 si la mitad son nulos). Un medio con firma
+    # fuerte no se avisa; con firma debil o sin firma, AMARILLO.
     nulos = bom is None and b"\x00" in datos
-    if nulos:
-        if _firma_medio(base, ext, datos):
-            return  # imagenes, fuentes, audio...: no se analizan
-        if ext in EXT_SCRIPT or ext in (".md", ".json", "") or datos[:2] == b"#!":
-            regla = "script-no-legible"
+    if nulos and not binario_conocido:
+        if _firma_medio(base, ext, datos) == "fuerte":
+            binario_conocido = True  # imagenes, fuentes, audio: solo cuenta lo ROJO
         else:
-            regla = "archivo-con-nulos"
-        hallazgos.append(Hallazgo(rel, 1, regla,
-                                  f"archivo {ext or '(sin extension)'} con bytes "
-                                  "nulos: se revisa sin ellos", AMARILLO))
-    if len(datos) > MAX_ARCHIVO:
+            if ext in EXT_SCRIPT or ext in (".md", ".json", "") or datos[:2] == b"#!":
+                regla = "script-no-legible"
+            else:
+                regla = "archivo-con-nulos"
+            hallazgos.append(Hallazgo(rel, 1, regla,
+                                      f"archivo {ext or '(sin extension)'} con bytes "
+                                      "nulos: se revisa sin ellos", AMARILLO))
+    if len(datos) > MAX_ARCHIVO and not binario_conocido:
         hallazgos.append(Hallazgo(rel, 1, "archivo-grande",
                                   f"{tam} bytes, solo se revisaron los primeros "
                                   f"{MAX_ARCHIVO}", AMARILLO))
-        datos = datos[:MAX_ARCHIVO]
-    if nulos:
+    datos = datos[:MAX_ARCHIVO]
+    if (nulos or binario_conocido) and _parece_binario(datos):
+        vistas = _vistas_binario(datos)       # rendimiento: no megas de basura
+    elif nulos:
         vistas = _vistas_sin_nulos(datos)
     elif bom is None:
         vistas = [datos.decode("utf-8", errors="replace")]
@@ -945,9 +1022,17 @@ def _analizar_archivo(rel, datos, tam, hallazgos, dominios, rol=None):
                                       AMARILLO))
         vistas = [segun_bom, datos[largo_bom:].replace(b"\x00", b"").decode(
             "utf-8", errors="replace")]
-    for texto in vistas:
-        texto = texto.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
-        _analizar_texto(rel, texto, hallazgos, dominios, rol)
+    textos = [t.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+              for t in vistas]
+
+    def analizar(destino, doms):
+        for texto in textos:
+            _analizar_texto(rel, texto, destino, doms, rol)
+
+    if binario_conocido:
+        _solo_rojo(hallazgos, analizar)
+    else:
+        analizar(hallazgos, dominios)
 
 
 def escanear(ruta, excluir=()):
