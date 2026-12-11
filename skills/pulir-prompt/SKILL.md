@@ -1,6 +1,6 @@
 ---
 name: pulir-prompt
-description: Convierte un mensaje vago, con faltas o poco detallado en un prompt pulido (objetivo, contexto, tareas, restricciones y resultado esperado) y pide aprobación antes de actuar. Úsala cuando el usuario escriba /pulir-prompt, o cuando su mensaje sea una petición de trabajo ambigua o sin criterio de «terminado». No la uses con confirmaciones, respuestas cortas ni mensajes que ya son claros.
+description: Úsala ante pedidos vagos o con faltas («arregla esto», «el login truena», «mejora lo de pagos») o con /pulir-prompt. Los vuelve un prompt claro (objetivo, restricciones, resultado) y pide OK antes de actuar. No con confirmaciones ni mensajes claros.
 ---
 
 # Pulir prompt

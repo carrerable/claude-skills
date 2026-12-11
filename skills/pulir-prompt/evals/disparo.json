@@ -1,0 +1,18 @@
+{
+  "skill": "pulir-prompt",
+  "debe": [
+    "arregla esto",
+    "el login truena, aroa lo revisas",
+    "haz que la pagina se vea mejor y q cargue rapido",
+    "ayudame con lo del carrito, no funsiona bien",
+    "/pulir-prompt agrega un boton de exportar",
+    "mejora el codigo ese de pagos",
+    "fix the thing with the form, it breaks sometimes"
+  ],
+  "no_debe": [
+    "sí, adelante",
+    "Hazme un plan de trabajo para rehacer el módulo de pagos; compara opciones con pros y contras",
+    "¿Qué hace la función calcular_total en utils.py?",
+    "Cambia el color del botón de la línea 12 de style.css de azul a verde"
+  ]
+}
