@@ -113,6 +113,113 @@ class TestCasosLimite(unittest.TestCase):
             self.assertGreater(res["recortes"][0]["ahorro_tokens"], 150)
 
 
+def escribir(ruta, texto):
+    ruta = Path(ruta)
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_text(texto, encoding="utf-8")
+
+
+def crear_plugin(raiz, nombre):
+    base = Path(raiz) / "cache" / nombre
+    escribir(base / "skills" / "s1" / "SKILL.md", "---\nname: s1\ndescription: Skill del plugin.\n---\n")
+    escribir(base / "agents" / "a1.md", "---\nname: a1\ndescription: Agente del plugin.\n---\n")
+    escribir(base / "commands" / "c1.md", "---\ndescription: Comando del plugin.\n---\ncuerpo")
+    return base
+
+
+class TestPlugins(unittest.TestCase):
+    def preparar(self, h, habilitado):
+        base = crear_plugin(Path(h) / "plugs", "demo")
+        escribir(Path(h) / ".claude" / "settings.json",
+                 json.dumps({"enabledPlugins": {"demo@mercado": habilitado}}))
+        escribir(Path(h) / ".claude" / "plugins" / "installed_plugins.json",
+                 json.dumps({"version": 2, "plugins": {"demo@mercado": [{"installPath": str(base)}]}}))
+
+    def test_plugin_habilitado_se_cuenta(self):
+        with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as p:
+            self.preparar(h, True)
+            cats = sorted(i["categoria"] for i in mc.medir(Path(p), Path(h))["items"])
+            self.assertEqual(cats, ["agente (plugin demo)", "comando (plugin demo)", "skill (plugin demo)"])
+
+    def test_plugin_deshabilitado_no_se_cuenta(self):
+        with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as p:
+            self.preparar(h, False)
+            self.assertEqual(mc.medir(Path(p), Path(h))["items"], [])
+
+    def test_proyecto_local_manda_sobre_home(self):
+        with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as p:
+            self.preparar(h, True)
+            escribir(Path(p) / ".claude" / "settings.local.json",
+                     json.dumps({"enabledPlugins": {"demo@mercado": False}}))
+            self.assertEqual(mc.medir(Path(p), Path(h))["items"], [])
+
+    def test_sin_installed_plugins_no_falla(self):
+        with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as p:
+            escribir(Path(h) / ".claude" / "settings.json",
+                     json.dumps({"enabledPlugins": {"demo@mercado": True}}))
+            self.assertEqual(mc.medir(Path(p), Path(h))["items"], [])
+
+    def test_install_path_inexistente_no_falla(self):
+        with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as p:
+            self.preparar(h, True)
+            escribir(Path(h) / ".claude" / "plugins" / "installed_plugins.json",
+                     json.dumps({"plugins": {"demo@mercado": [{"installPath": str(Path(h) / "no-existe")}]}}))
+            self.assertEqual(mc.medir(Path(p), Path(h))["items"], [])
+
+    def test_comandos_globales_y_de_proyecto(self):
+        with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as p:
+            escribir(Path(h) / ".claude" / "commands" / "x.md", "---\ndescription: Hace x.\n---\n")
+            escribir(Path(p) / ".claude" / "commands" / "y.md", "---\ndescription: Hace y.\n---\n")
+            cats = sorted(i["categoria"] for i in mc.medir(Path(p), Path(h))["items"])
+            self.assertEqual(cats, ["comando (global)", "comando (proyecto)"])
+
+
+class TestCarpetasYReglas(unittest.TestCase):
+    def test_claude_md_de_carpetas_superiores(self):
+        with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as t:
+            escribir(Path(t) / "CLAUDE.md", "regla del padre")
+            escribir(Path(t) / "CLAUDE.local.md", "local del padre")
+            proyecto = Path(t) / "sub" / "proy"
+            proyecto.mkdir(parents=True)
+            items = mc.medir(proyecto, Path(h))["items"]
+            sup = [i for i in items if i["categoria"] == "CLAUDE.md (carpeta superior)"]
+            rutas = {Path(i["ruta"]).name for i in sup if Path(i["ruta"]).parent == Path(t).resolve() or Path(i["ruta"]).parent == Path(t)}
+            self.assertEqual(rutas, {"CLAUDE.md", "CLAUDE.local.md"})
+
+    def test_reglas_sin_paths_se_cuentan_y_con_paths_no(self):
+        with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as p:
+            escribir(Path(h) / ".claude" / "rules" / "g.md", "regla global")
+            escribir(Path(p) / ".claude" / "rules" / "sub" / "a.md", "regla proyecto")
+            escribir(Path(p) / ".claude" / "rules" / "b.md", "---\npaths:\n  - src/**\n---\nsolo bajo demanda")
+            cats = sorted(i["categoria"] for i in mc.medir(Path(p), Path(h))["items"]
+                          if i["categoria"].startswith("regla"))
+            self.assertEqual(cats, ["regla (global)", "regla (proyecto)"])
+
+
+class TestHonestidad(unittest.TestCase):
+    def test_recortes_marcan_tipo(self):
+        with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as p:
+            escribir(Path(p) / "CLAUDE.md", "x" * 4000)
+            escribir(Path(h) / ".claude" / "skills" / "l" / "SKILL.md",
+                     "---\nname: l\ndescription: " + "y" * 1000 + "\n---\n")
+            tipos = {r["tipo"] for r in mc.medir(Path(p), Path(h))["recortes"]}
+            self.assertEqual(tipos, {"hipotetico", "calculado"})
+
+    def test_memoria_se_limita_a_200_lineas(self):
+        with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as p:
+            d = Path(h) / ".claude" / "projects" / mc.slug_proyecto(Path(p)).lower() / "memory"
+            escribir(d / "MEMORY.md", "\n".join("linea %d" % n for n in range(500)))
+            mem = [i for i in mc.medir(Path(p), Path(h))["items"] if i["categoria"] == "memoria"][0]
+            self.assertLessEqual(mem["caracteres"], len("\n".join("linea %d" % n for n in range(200))))
+            self.assertIn("200 líneas", mem["nota"])
+
+    def test_texto_total_aclara_carga_fija(self):
+        r = subprocess.run([sys.executable, str(AQUI / "medir_contexto.py"), "--proyecto", str(PROYECTO),
+                            "--inicio", str(HOME)], capture_output=True, encoding="utf-8")
+        self.assertIn("sin carga fija de Claude Code", r.stdout)
+        self.assertIn("hipotéticos", r.stdout)
+
+
 class TestLinea(unittest.TestCase):
     def test_cli_json(self):
         r = subprocess.run(
