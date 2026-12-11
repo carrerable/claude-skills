@@ -1,0 +1,20 @@
+{
+  "skill": "segunda-opinion",
+  "debe": [
+    "Quiero una segunda opinión sobre este plan antes de ejecutarlo",
+    "Revisa esto con otros ojos, siento que se me escapa algo",
+    "¿Este plan tiene fallos? Léelo como si no supieras nada de mí",
+    "Necesito una revisión independiente de mi diff antes del commit",
+    "Can you give me a second opinion on this migration plan?",
+    "Review my diff with fresh eyes, I might have missed a bug",
+    "Pídele a otro agente que critique este documento y dime qué opina"
+  ],
+  "no_debe": [
+    "Revisa el diseño de esta página en celular y escritorio, ¿se ve bien?",
+    "Pule este prompt, tiene faltas de ortografía y le falta detalle",
+    "Arregla el bug donde el botón de guardar no hace nada",
+    "Explícame qué hace la función calcular_total",
+    "Escribe un plan de trabajo con opciones para migrar la base de datos",
+    "Revisa la seguridad de este zip que me mandó un cliente antes de abrirlo"
+  ]
+}

@@ -1,0 +1,54 @@
+diff --git a/reportes.py b/reportes.py
+new file mode 100644
+--- /dev/null
++++ b/reportes.py
+@@ -0,0 +1,49 @@
++"""Utilidades de reportes de pedidos."""
++import sqlite3
++
++
++def conectar(ruta):
++    return sqlite3.connect(ruta)
++
++
++def pedidos_de_cliente(con, nombre):
++    """Devuelve los pedidos de un cliente por su nombre."""
++    consulta = f"SELECT id, total FROM pedidos WHERE cliente = '{nombre}'"
++    return con.execute(consulta).fetchall()
++
++
++def ultimos_n(items, n):
++    """Devuelve los ultimos n elementos de la lista."""
++    resultado = []
++    for i in range(len(items) - n - 1, len(items)):
++        resultado.append(items[i])
++    return resultado
++
++
++def total_con_descuento(total, descuento):
++    if descuento is None:
++        return total
++    return round(total * (1 - descuento), 2)
++
++
++def cargar_config(ruta):
++    """Lee la configuracion; si no existe, usa valores por defecto."""
++    try:
++        with open(ruta, encoding="utf-8") as f:
++            lineas = f.read().splitlines()
++    except Exception:
++        pass
++    config = {}
++    for linea in lineas:
++        if "=" in linea:
++            clave, valor = linea.split("=", 1)
++            config[clave.strip()] = valor.strip()
++    return config
++
++
++def resumen(con, nombre):
++    pedidos = pedidos_de_cliente(con, nombre)
++    if not pedidos:
++        return "Sin pedidos"
++    total = sum(p[1] for p in pedidos)
++    return f"{len(pedidos)} pedidos, total {total}"
